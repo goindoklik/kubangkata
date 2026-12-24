@@ -277,6 +277,12 @@ function App() {
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
       const stopped = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Perekaman video gagal.')) })
       recorder.start(1000)
+      // Hard cap the actual recording length to the selected project duration.
+      // The music file may be longer; it must never extend the exported video.
+      const recordingStartedAt = performance.now()
+      const hardStopTimer = window.setTimeout(() => {
+        if (recorder.state !== 'inactive') recorder.stop()
+      }, Math.max(1, Number(duration)) * 1000)
       renderStage = 'Memutar musik latar'
       await music.play()
       const segmentSeconds = Number(duration) / 4
@@ -300,7 +306,8 @@ function App() {
           const draw = async () => {
             try {
               const elapsed = (performance.now() - start) / 1000
-              if (elapsed >= segmentSeconds) { video.pause(); resolve(); return }
+              const totalElapsed = (performance.now() - recordingStartedAt) / 1000
+              if (totalElapsed >= Number(duration) || elapsed >= segmentSeconds) { video.pause(); resolve(); return }
               if (video.ended || (video.duration && video.currentTime >= video.duration - 0.08)) {
                 video.currentTime = 0
                 await video.play()
@@ -340,7 +347,8 @@ function App() {
         video.pause(); video.removeAttribute('src'); video.load()
       }
       music.pause()
-      recorder.stop()
+      if (recorder.state !== 'inactive') recorder.stop()
+      window.clearTimeout(hardStopTimer)
       await stopped
       stream.getTracks().forEach(track => track.stop())
       const webm = new Blob(chunks, { type: mime })
