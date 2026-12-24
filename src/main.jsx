@@ -61,23 +61,56 @@ function downloadJSON(data) {
   URL.revokeObjectURL(url)
 }
 
-function AuthGate() {
+function AuthGate({ recovery = false }) {
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const [sent, setSent] = useState(false)
+  const [mode, setMode] = useState(recovery ? 'recovery' : 'login')
+  const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  async function sendLink(e) {
+
+  async function submit(e) {
     e.preventDefault()
     if (!supabase) return
-    setBusy(true); setError('')
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } })
+    setBusy(true); setError(''); setNotice('')
+    let result
+    if (mode === 'login') {
+      result = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    } else if (mode === 'signup') {
+      result = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin } })
+    } else if (mode === 'recovery') {
+      result = await supabase.auth.updateUser({ password })
+    } else {
+      result = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin })
+    }
     setBusy(false)
-    if (error) setError(error.message); else setSent(true)
+    if (result.error) setError(result.error.message)
+    else if (mode === 'signup') setNotice('Pendaftaran berhasil. Periksa email untuk konfirmasi akun sebelum masuk.')
+    else if (mode === 'forgot') setNotice('Link untuk mengatur ulang password sudah dikirim ke email Anda.')
+    else if (mode === 'recovery') {
+      await supabase.auth.signOut()
+      window.history.replaceState({}, document.title, window.location.pathname)
+      setMode('login'); setPassword(''); setNotice('Password berhasil diperbarui. Silakan masuk dengan password baru.')
+    }
   }
+
   if (!supabase) return <div className="setup-screen"><div className="brand-mark"><Aperture size={25}/></div><p className="eyebrow">KUBANG KATA / STUDIO</p><h1>Studio sedang disiapkan.</h1><p className="muted">Tambahkan <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_ANON_KEY</code> pada environment Cloudflare Pages atau file <code>.env.local</code>.</p><p className="muted small">Gunakan publishable/anon key. Jangan gunakan service_role key di browser.</p></div>
-  return <div className="auth-screen"><div className="auth-card"><div className="brand-mark"><Aperture size={25}/></div><p className="eyebrow">KUBANG KATA / STUDIO</p><h1>Cerita yang kuat.<br/><em>Kata yang membekas.</em></h1><p className="muted">Masuk untuk menyimpan storyboard dan melanjutkan produksi Shorts.</p>
-    {sent ? <div className="notice success"><CheckCircle2 size={18}/> Link masuk sudah dikirim ke {email}. Periksa kotak masuk.</div> : <form onSubmit={sendLink}><label>Email</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com" required/><button className="primary full" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <ArrowRight size={17}/>} Kirim link masuk</button></form>}
-    {error && <p className="error">{error}</p>}<p className="small muted">Login aman melalui Supabase Auth · tanpa password</p>
+
+  const heading = mode === 'signup' ? 'Buat akun studio.' : mode === 'forgot' ? 'Atur ulang password.' : mode === 'recovery' ? 'Buat password baru.' : 'Selamat datang kembali.'
+  const description = mode === 'signup' ? 'Daftarkan email dan password untuk mulai menggunakan studio.' : mode === 'forgot' ? 'Kami akan mengirim tautan untuk membuat password baru.' : mode === 'recovery' ? 'Masukkan password baru untuk akun Kubang Kata.' : 'Masuk menggunakan email dan password akun Anda.'
+  return <div className="auth-screen"><div className="auth-card"><div className="brand-mark"><Aperture size={25}/></div><p className="eyebrow">KUBANG KATA / STUDIO</p><h1>{heading}<br/><em>Kata yang membekas.</em></h1><p className="muted">{description}</p>
+    <form onSubmit={submit}>
+      {mode !== 'recovery' && <><label>Email / Username</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com" autoComplete="username" required disabled={mode==='forgot' && busy}/></>}
+      {mode !== 'forgot' && <><label>Password</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder={mode==='recovery' ? 'Password baru (minimal 6 karakter)' : 'Masukkan password'} autoComplete={mode==='signup' || mode==='recovery' ? 'new-password' : 'current-password'} minLength={6} required/></>}
+      <button className="primary full" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <ArrowRight size={17}/>} {mode==='login'?'Masuk':mode==='signup'?'Buat akun':mode==='forgot'?'Kirim link reset':'Simpan password baru'}</button>
+    </form>
+    {notice && <div className="notice success"><CheckCircle2 size={18}/>{notice}</div>}
+    {error && <p className="error">{error}</p>}
+    {!recovery && <div className="auth-links">
+      {mode==='login' && <><button type="button" className="text-btn" onClick={()=>{setMode('forgot');setError('');setNotice('')}}>Lupa password?</button><button type="button" className="text-btn" onClick={()=>{setMode('signup');setError('');setNotice('')}}>Buat akun baru</button></>}
+      {(mode==='signup' || mode==='forgot') && <button type="button" className="text-btn" onClick={()=>{setMode('login');setError('');setNotice('')}}>Kembali ke halaman masuk</button>}
+    </div>}
+    <p className="small muted">Login aman menggunakan Supabase Auth.</p>
   </div></div>
 }
 
@@ -147,7 +180,7 @@ function App() {
   async function signOut() { await supabase.auth.signOut(); setSession(null) }
 
   if (loading) return <div className="loading"><LoaderCircle className="spin" size={22}/> Menyiapkan studio…</div>
-  if (!session) return <AuthGate/>
+  if (!session || window.location.hash.includes('type=recovery')) return <AuthGate recovery={window.location.hash.includes('type=recovery')}/>
 
   const exportData = story ? { title, quote, category, duration_seconds: duration, ...story } : null
   return <div className="app-shell">
