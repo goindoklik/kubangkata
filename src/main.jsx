@@ -26,17 +26,61 @@ function buildStoryboard(quote, category = 'Renungan') {
   const cut = Math.max(3, Math.ceil(words.length * 0.36))
   const hook = words.slice(0, cut).join(' ')
   const payoff = words.slice(cut).join(' ') || clean
-  const moods = /jangan|sakit|kehilangan|jatuh|gagal|sedih|luka/i.test(clean)
-    ? ['sunyi, dingin, reflektif', 'sendu dan realistis', 'hangat, penuh harapan', 'tenang dan melegakan']
-    : /bahagia|cinta|syukur|rezeki|senyum|harapan/i.test(clean)
-      ? ['hangat, intim, penuh harapan', 'hidup dan natural', 'optimistis, cahaya keemasan', 'damai dan membekas']
-      : ['misterius dan kontras', 'realistis, sedikit tegang', 'dramatis dan kontemplatif', 'kuat, tenang, sinematik']
-  const shots = [
-    'Detail objek atau ekspresi yang menyiratkan masalah. Contoh: tetes hujan di kaca, tangan menggenggam erat, atau langkah yang terhenti.',
-    'Satu tokoh dalam aktivitas keseharian, terlihat kecil di dalam lingkungan. Tampilkan masalah tanpa dialog.',
-    'Simbol perubahan: pintu terbuka, cahaya menembus awan, seseorang kembali melangkah, atau benda yang berubah fungsi.',
-    'Komposisi akhir yang lapang dan kuat: jalan menuju cahaya, siluet dari kejauhan, atau objek utama dalam suasana hening.',
+  const themes = [
+    { test: /mimpi|impian|cita.?cita|harapan|masa depan|sukses|berhasil/i, name: 'perjuangan mengejar impian', moods: ['penuh harapan dan tekad','berat namun realistis','mulai optimistis','hangat dan membekas'], shots: [
+      'Close-up buku catatan berisi target hidup di samping alarm pagi; tangan membuka halaman dan berhenti pada satu tujuan.',
+      'Seseorang bersiap berangkat saat suasana masih gelap, melewati jalan panjang menuju tempat kerja atau belajar; tunjukkan usaha nyata.',
+      'Perlihatkan kemajuan kecil setelah perjuangan: langkah menaiki tangga, checklist target yang mulai terisi, atau pintu tempat belajar yang terbuka.',
+      'Sosok berdiri di tempat tinggi memandang matahari terbit setelah perjalanan panjang; kemenangan sederhana, bukan kemewahan.'
+    ]},
+    { test: /kerja|pekerjaan|usaha|uang|kaya|miskin|dompet|rezeki|gaji|bisnis|belanja/i, name: 'kerja keras dan realitas ekonomi', moods: ['jujur dan membumi','melelahkan tetapi nyata','cerah dan penuh akal','hangat dengan sentuhan humor'], shots: [
+      'Close-up dompet, uang receh, dan daftar kebutuhan di atas meja; suasana rumah sederhana yang terasa nyata.',
+      'Seseorang bekerja tekun di tempat kerja atau usaha kecil, tangan sibuk menyelesaikan tugas; hindari kantor mewah yang tidak relevan.',
+      'Perlihatkan keputusan cerdas mengatur uang: mencatat pengeluaran, menyisihkan tabungan kecil, atau memperbaiki barang.',
+      'Tokoh menutup buku catatan keuangan dengan senyum lega; akhir realistis dan sedikit jenaka, bukan mendadak kaya.'
+    ]},
+    { test: /cinta|sayang|rindu|hubungan|pasangan|hati|percaya|setia|patah hati/i, name: 'hubungan dan perasaan', moods: ['intim dan lembut','sendu dan manusiawi','jujur dan reflektif','tenang dan emosional'], shots: [
+      'Dua gelas di meja dengan satu kursi kosong atau pesan belum terkirim di ponsel; gambarkan perasaan tanpa teks terbaca.',
+      'Dua orang berada dalam satu ruang tetapi saling diam, dipisahkan jarak dan suasana; ekspresi natural.',
+      'Satu tokoh memilih meletakkan ponsel dan melangkah keluar menuju cahaya pagi; simbol batas diri dan keputusan sehat.',
+      'Siluet seseorang berjalan tenang di tepi jalan saat senja; akhir memberi rasa lega dan penerimaan.'
+    ]},
+    { test: /jatuh|gagal|menyerah|bangkit|terpuruk|kalah|rintangan|masalah|sulit|berjuang/i, name: 'menghadapi kegagalan dan bangkit', moods: ['suram dan reflektif','berat dan realistis','mulai kuat dan penuh harapan','tegar dan melegakan'], shots: [
+      'Sebuah benda jatuh di lantai atau sepatu berhenti di tengah jalan basah; gambarkan kegagalan melalui simbol yang kuat.',
+      'Tokoh duduk sendiri setelah mengalami kemunduran, menarik napas dan menatap kembali hal yang harus diselesaikan.',
+      'Tangan kembali merapikan barang yang berantakan atau kaki mulai melangkah menaiki jalan menanjak; perubahan terlihat melalui tindakan.',
+      'Tokoh melanjutkan perjalanan melewati jalan yang mulai terang; tunjukkan keteguhan, bukan kemenangan instan.'
+    ]},
+    { test: /waktu|umur|usia|tua|muda|kesempatan|terlambat|hari|detik|masa lalu/i, name: 'waktu dan kesempatan', moods: ['hening dan kontemplatif','reflektif','mendesak namun optimistis','damai dan bijaksana'], shots: [
+      'Jam dinding bergerak di ruangan sunyi, cahaya pagi perlahan masuk melalui jendela.',
+      'Kalender meja, rutinitas harian, dan seseorang yang menunda pekerjaan; suasana memperlihatkan waktu yang terus berjalan.',
+      'Tokoh akhirnya mulai mengerjakan hal penting: membuka buku, memakai sepatu, atau menyalakan lampu ruang kerja.',
+      'Cahaya sore jatuh pada jalan yang terus memanjang; penutup mengingatkan bahwa kesempatan perlu digunakan.'
+    ]},
+    { test: /sabar|ikhlas|syukur|bersyukur|tenang|ikhtiar|doa|takdir|rezeki/i, name: 'kesabaran dan rasa syukur', moods: ['hening dan teduh','penuh ujian tetapi lembut','hangat dan menerima','damai dan menenangkan'], shots: [
+      'Tetes hujan di daun atau jendela rumah sederhana; suasana hening untuk merenung.',
+      'Tokoh menunggu dalam keseharian dengan tenang, misalnya di halte saat hujan reda; tanpa ekspresi berlebihan.',
+      'Cahaya matahari menembus awan dan menyinari benda sederhana yang selama ini terabaikan.',
+      'Secangkir teh hangat di dekat jendela saat pagi; penutup sederhana yang terasa cukup dan damai.'
+    ]},
+    { test: /belajar|ilmu|pengalaman|bijak|nasihat|pilihan|keputusan|hidup|kehidupan/i, name: 'pelajaran kehidupan', moods: ['reflektif dan misterius','realistis dan penuh pertimbangan','jernih dan membuka wawasan','kuat dan membekas'], shots: [
+      'Close-up sebuah persimpangan jalan dengan dua arah berbeda; visual mengundang rasa ingin tahu tentang pilihan hidup.',
+      'Tokoh menghadapi dilema sederhana dalam keseharian, berhenti sejenak sebelum mengambil keputusan.',
+      'Tokoh memilih satu jalan dan mulai bergerak; cahaya serta komposisi memperjelas perubahan keputusan.',
+      'Wide shot perjalanan yang terus berlanjut dengan suasana tenang; akhir menyisakan makna.'
+    ]}
   ]
+  const matched = themes.find(theme => theme.test.test(clean))
+  const theme = matched || {
+    name: 'makna utama kutipan',
+    moods: ['penasaran dan reflektif','realistis dan dekat dengan keseharian','dramatis namun masuk akal','tenang dan membekas'],
+    shots: [
+      'Buka dengan objek atau situasi keseharian yang paling dekat dengan gagasan kutipan: "' + clean + '". Gunakan simbol visual yang relevan, bukan pemandangan acak.',
+      'Tampilkan situasi nyata yang menggambarkan persoalan dalam kutipan "' + clean + '"; pilih satu tindakan yang mudah dikenali penonton.',
+      'Perlihatkan perubahan atau konsekuensi dari persoalan tersebut melalui tindakan visual yang logis dan spesifik.',
+      'Tutup dengan satu gambar simbolis yang merangkum pesan "' + clean + '" dan meninggalkan kesan emosional.'
+    ]
+  }
   const textBeats = [hook, words.slice(cut, Math.ceil(words.length * .68)).join(' '), words.slice(Math.ceil(words.length * .68)).join(' '), payoff]
   return {
     hook: hook.endsWith('…') ? hook : hook + '…',
@@ -44,14 +88,13 @@ function buildStoryboard(quote, category = 'Renungan') {
     scenes: sceneSeeds.map((seed, i) => ({
       ...seed,
       screenText: (textBeats[i] || (i === 3 ? clean : '')).trim(),
-      visual: shots[i],
-      prompt: `Vertical 9:16 cinematic live-action storytelling, ${shots[i]} ${moods[i]}. Indonesian everyday-life atmosphere, natural human behavior, premium film lighting, realistic textures, subtle film grain, shallow depth of field, no text, no subtitles, no logos, no watermark. ${seed.movement} Consistent color grade and visual continuity.`,
+      visual: theme.shots[i],
+      prompt: 'Create a vertical 9:16 cinematic live-action background video for an Indonesian wisdom quote about ' + theme.name + '. Scene ' + (i + 1) + ' of 4. Visual action: ' + theme.shots[i] + ' Mood: ' + theme.moods[i] + '. The image must directly illustrate this part of the quote: "' + (textBeats[i] || clean) + '". Indonesian everyday-life atmosphere, believable details, natural behavior, premium film lighting, realistic textures, subtle film grain, shallow depth of field. ' + seed.movement + ' No text, no subtitles, no letters, no logos, no watermark. Keep visual continuity with the other scenes.',
     })),
-    musicPrompt: `Original instrumental background for an Indonesian wisdom quote about: ${clean}. Mood: ${moods[1]}. Build a subtle emotional rise from restrained piano or warm ambient texture into a memorable but understated climax near the final line. No vocals, no lyrics, no recognizable melody, clean mix, 25 seconds, seamless gentle ending.`,
+    musicPrompt: 'Original instrumental background for an Indonesian wisdom quote about: ' + clean + '. Mood: ' + theme.moods[1] + '. Build a subtle emotional rise from restrained piano or warm ambient texture into a memorable but understated climax near the final line. No vocals, no lyrics, no recognizable melody, clean mix, 25 seconds, seamless gentle ending.',
     category,
   }
 }
-
 function downloadJSON(data) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
