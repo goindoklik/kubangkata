@@ -252,6 +252,26 @@ function App() {
       const canvas = document.createElement('canvas')
       canvas.width = 1080; canvas.height = 1920
       const ctx = canvas.getContext('2d')
+      // Load and decode every source clip BEFORE starting the recorder timer.
+      // Otherwise slow network loading can consume the whole 20–30 second
+      // recording window and leave an audio-only file.
+      const preparedVideos = []
+      for (let i = 0; i < story.scenes.length; i++) {
+        setRenderProgress('Memuat video adegan ' + (i + 1) + ' dari 4…')
+        const video = document.createElement('video')
+        video.crossOrigin = 'anonymous'
+        video.muted = true
+        video.playsInline = true
+        video.preload = 'auto'
+        video.src = clips[i].url
+        await new Promise((resolve, reject) => {
+          video.onloadeddata = resolve
+          video.onerror = () => reject(new Error('Video adegan ' + (i + 1) + ' gagal dibaca. Pastikan file dapat diputar.'))
+          video.load()
+        })
+        if (!video.videoWidth || !video.videoHeight) throw new Error('Video adegan ' + (i + 1) + ' tidak memiliki frame video yang dapat dibaca.')
+        preparedVideos.push(video)
+      }
       const videoStream = canvas.captureStream(30)
       audioContext = new (window.AudioContext || window.webkitAudioContext)()
       const destination = audioContext.createMediaStreamDestination()
@@ -288,18 +308,10 @@ function App() {
       const segmentSeconds = Number(duration) / 4
       for (let i = 0; i < story.scenes.length; i++) {
         setRenderProgress('Menyusun adegan ' + (i + 1) + ' dari 4…')
-        renderStage = 'Memuat video adegan ' + (i + 1)
+        renderStage = 'Memutar video adegan ' + (i + 1)
         const scene = story.scenes[i]
-        const video = document.createElement('video')
-        video.crossOrigin = 'anonymous'
-        video.muted = true
-        video.playsInline = true
-        video.src = clips[i].url
-        await new Promise((resolve, reject) => {
-          video.onloadeddata = resolve
-          video.onerror = () => reject(new Error('Video adegan ' + (i + 1) + ' gagal dibaca. Pastikan file dapat diputar.'))
-          video.load()
-        })
+        const video = preparedVideos[i]
+        video.currentTime = 0
         const start = performance.now()
         await video.play()
         await new Promise((resolve, reject) => {
@@ -351,8 +363,6 @@ function App() {
       window.clearTimeout(hardStopTimer)
       await stopped
       stream.getTracks().forEach(track => track.stop())
-      const webm = new Blob(chunks, { type: mime })
-      if (!webm.size) throw new Error('Hasil rekaman kosong. Coba ulangi proses.')
       const outputBlob = new Blob(chunks, { type: mime })
       if (!outputBlob.size) throw new Error('Hasil rekaman kosong. Coba ulangi proses.')
       const url = URL.createObjectURL(outputBlob)
