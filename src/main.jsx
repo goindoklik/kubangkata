@@ -4,7 +4,8 @@ import { createClient } from '@supabase/supabase-js'
 import {
   Aperture, ArrowDownToLine, ArrowLeft, ArrowRight, AudioLines, Check, CheckCircle2,
   Clapperboard, Clock3, Copy, Film, FolderOpen, Layers3, LoaderCircle, LogOut,
-  Menu, MessageSquareQuote, Plus, Save, Settings2, Sparkles, WandSparkles, X
+  Menu, MessageSquareQuote, Plus, Save, Settings2, Sparkles, WandSparkles, X,
+  Upload, Video, Music2, Trash2, FileAudio, FileVideo
 } from 'lucide-react'
 import './style.css'
 
@@ -127,6 +128,8 @@ function App() {
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState('')
   const [page, setPage] = useState('studio')
+  const [productionAssets, setProductionAssets] = useState({ scenes: {}, music: null })
+  const [uploadingAsset, setUploadingAsset] = useState('')
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return }
@@ -145,7 +148,7 @@ function App() {
   function notify(message) { setToast(message); window.setTimeout(() => setToast(''), 2600) }
   function startNew() {
     setActive(null); setQuote(''); setCategory('Renungan'); setDuration(25)
-    setStory(null); setTitle('Proyek Shorts Baru'); setPage('studio')
+    setStory(null); setTitle('Proyek Shorts Baru'); setProductionAssets({ scenes: {}, music: null }); setPage('studio')
   }
   function generate() {
     if (!quote.trim()) return
@@ -159,7 +162,7 @@ function App() {
   async function saveProject() {
     if (!session?.user || !story) return
     setSaving(true)
-    const payload = { user_id: session.user.id, title, quote, category, duration_seconds: duration, hook: story.hook, closing: story.closing, scenes: story.scenes, music_prompt: story.musicPrompt, status: 'draft', updated_at: new Date().toISOString() }
+    const payload = { user_id: session.user.id, title, quote, category, duration_seconds: duration, hook: story.hook, closing: story.closing, scenes: story.scenes, music_prompt: story.musicPrompt, production_assets: { scenes: Object.fromEntries(Object.entries(productionAssets.scenes || {}).map(([k,v])=>[k,{path:v.path,name:v.name}])), music: productionAssets.music ? {path:productionAssets.music.path,name:productionAssets.music.name} : null }, status: 'draft', updated_at: new Date().toISOString() }
     const result = active
       ? await supabase.from('short_projects').update(payload).eq('id', active).select().single()
       : await supabase.from('short_projects').insert(payload).select().single()
@@ -167,10 +170,64 @@ function App() {
     if (result.error) return notify('Gagal menyimpan: ' + result.error.message)
     setActive(result.data.id); await loadProjects(); notify('Storyboard tersimpan.')
   }
-  function openProject(p) {
+  async function openProject(p) {
     setActive(p.id); setQuote(p.quote); setCategory(p.category); setDuration(p.duration_seconds); setTitle(p.title)
     setStory({ hook: p.hook, closing: p.closing, scenes: p.scenes, musicPrompt: p.music_prompt, category: p.category })
+    const saved = p.production_assets || { scenes: {}, music: null }
+    const hydrated = { scenes: {}, music: null }
+    for (const [key, asset] of Object.entries(saved.scenes || {})) {
+      const { data } = await supabase.storage.from('kubang-kata-assets').createSignedUrl(asset.path, 3600)
+      hydrated.scenes[key] = { ...asset, url: data?.signedUrl || '' }
+    }
+    if (saved.music?.path) {
+      const { data } = await supabase.storage.from('kubang-kata-assets').createSignedUrl(saved.music.path, 3600)
+      hydrated.music = { ...saved.music, url: data?.signedUrl || '' }
+    }
+    setProductionAssets(hydrated)
     setPage('studio')
+  }
+
+  async function uploadProductionAsset(file, kind, sceneId = '') {
+    if (!active) return notify('Simpan proyek terlebih dahulu sebelum upload aset.')
+    if (!file) return
+    const isVideo = kind === 'scene'
+    const allowed = isVideo ? ['video/mp4','video/webm','video/quicktime'] : ['audio/mpeg','audio/mp4','audio/wav','audio/x-wav','audio/aac','audio/ogg']
+    if (!allowed.includes(file.type)) return notify(isVideo ? 'Format video harus MP4, WebM, atau MOV.' : 'Format musik harus MP3, M4A, WAV, AAC, atau OGG.')
+    if (file.size > 100 * 1024 * 1024) return notify('Ukuran file maksimal 100 MB.')
+    const key = isVideo ? sceneId : 'music'
+    setUploadingAsset(key)
+    const ext = file.name.split('.').pop()?.toLowerCase() || (isVideo ? 'mp4' : 'mp3')
+    const path = `${session.user.id}/${active}/${isVideo ? sceneId : 'music'}-${Date.now()}.${ext}`
+    const { error } = await supabase.storage.from('kubang-kata-assets').upload(path, file, { upsert: true, contentType: file.type })
+    if (error) {
+      setUploadingAsset('')
+      return notify('Upload gagal: ' + error.message)
+    }
+    const { data: signed } = await supabase.storage.from('kubang-kata-assets').createSignedUrl(path, 3600)
+    const asset = { path, name: file.name, url: signed?.signedUrl || '' }
+    const next = isVideo
+      ? { ...productionAssets, scenes: { ...productionAssets.scenes, [sceneId]: asset } }
+      : { ...productionAssets, music: asset }
+    setProductionAssets(next)
+    const dbAssets = { scenes: Object.fromEntries(Object.entries(next.scenes).map(([k,v])=>[k,{path:v.path,name:v.name}])), music: next.music ? {path:next.music.path,name:next.music.name} : null }
+    const { error: saveError } = await supabase.from('short_projects').update({ production_assets: dbAssets, updated_at: new Date().toISOString() }).eq('id', active)
+    setUploadingAsset('')
+    if (saveError) notify('Aset terunggah, tetapi metadata gagal disimpan: ' + saveError.message)
+    else { await loadProjects(); notify(isVideo ? 'Video adegan berhasil diunggah.' : 'Musik latar berhasil diunggah.') }
+  }
+
+  async function removeProductionAsset(kind, sceneId = '') {
+    const asset = kind === 'scene' ? productionAssets.scenes[sceneId] : productionAssets.music
+    if (!asset) return
+    const { error } = await supabase.storage.from('kubang-kata-assets').remove([asset.path])
+    if (error) return notify('Gagal menghapus aset: ' + error.message)
+    const next = kind === 'scene'
+      ? { ...productionAssets, scenes: Object.fromEntries(Object.entries(productionAssets.scenes).filter(([k])=>k !== sceneId)) }
+      : { ...productionAssets, music: null }
+    setProductionAssets(next)
+    const dbAssets = { scenes: Object.fromEntries(Object.entries(next.scenes).map(([k,v])=>[k,{path:v.path,name:v.name}])), music: next.music ? {path:next.music.path,name:next.music.name} : null }
+    const { error: saveError } = await supabase.from('short_projects').update({ production_assets: dbAssets }).eq('id', active)
+    if (saveError) notify(saveError.message); else notify('Aset dihapus.')
   }
   async function deleteProject(id) {
     if (!window.confirm('Hapus proyek ini?')) return
@@ -204,7 +261,21 @@ function App() {
           <div className="panel scenes-panel"><div className="panel-head"><div className="step">03</div><div><h3>Storyboard sinematik</h3><p>Empat adegan dengan teks layar dan prompt visual.</p></div><span className="pill">9:16 VERTICAL</span></div>
             <div className="scene-list">{story.scenes.map((s,i)=><div className="scene" key={s.id}><div className="scene-top"><div className="scene-num">0{i+1}</div><div className="scene-meta"><b>{s.label}</b><span><Clock3 size={12}/> {s.time}</span></div><span className="scene-purpose">{s.purpose}</span></div><label>TEKS DI LAYAR</label><textarea className="scene-text" value={s.screenText} onChange={e=>updateScene(i,'screenText',e.target.value)}/><label>ARAHAN VISUAL / CERITA</label><textarea className="scene-text" value={s.visual} onChange={e=>updateScene(i,'visual',e.target.value)}/><label>PROMPT GOOGLE FLOW</label><textarea className="prompt-text" value={s.prompt} onChange={e=>updateScene(i,'prompt',e.target.value)}/><button className="copy-btn" onClick={()=>{navigator.clipboard.writeText(s.prompt);notify('Prompt adegan disalin.')}}><Copy size={13}/> Salin prompt adegan</button></div>)}</div>
           </div>
-          <div className="panel music-panel"><div className="panel-head"><div className="step">04</div><div><h3>Arah musik</h3><p>Instruksi musik yang mengikuti emosi cerita.</p></div><AudioLines className="panel-icon"/></div><textarea className="prompt-text" value={story.musicPrompt} onChange={e=>setStory({...story,musicPrompt:e.target.value})}/><button className="copy-btn" onClick={()=>{navigator.clipboard.writeText(story.musicPrompt);notify('Arahan musik disalin.')}}><Copy size={13}/> Salin prompt musik</button></div>
+          <div className="panel assets-panel"><div className="panel-head"><div className="step">04</div><div><h3>Aset produksi</h3><p>Upload video latar per adegan dan musik untuk proyek ini.</p></div><Upload className="panel-icon"/></div>
+            {!active && <div className="asset-hint">Simpan storyboard terlebih dahulu. Setelah proyek tersimpan, tombol upload akan aktif.</div>}
+            <div className="asset-grid">{story.scenes.map((scene,i)=>{const asset=productionAssets.scenes?.[scene.id];return <div className="asset-card" key={scene.id}><div className="asset-card-head"><span className="asset-icon"><Video size={17}/></span><div><b>Video Adegan 0{i+1}</b><small>{scene.label} · MP4 / WebM / MOV</small></div><span className={asset?'asset-status ready':'asset-status'}>{asset?'TERPASANG':'BELUM ADA'}</span></div>
+              {asset?.url && <video className="asset-video" src={asset.url} controls playsInline />}
+              {asset && <div className="asset-file"><FileVideo size={14}/><span>{asset.name}</span><button className="asset-remove" onClick={()=>removeProductionAsset('scene',scene.id)} title="Hapus video"><Trash2 size={14}/></button></div>}
+              <label className="upload-button"><Upload size={14}/>{uploadingAsset===scene.id?'Mengunggah…':asset?'Ganti video':'Pilih video'}<input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={!active || !!uploadingAsset} onChange={e=>{uploadProductionAsset(e.target.files?.[0],'scene',scene.id);e.target.value=''}} /></label>
+            </div>})}</div>
+            <div className="asset-card music-asset"><div className="asset-card-head"><span className="asset-icon"><Music2 size={17}/></span><div><b>Musik latar utama</b><small>MP3 / M4A / WAV / AAC / OGG</small></div><span className={productionAssets.music?'asset-status ready':'asset-status'}>{productionAssets.music?'TERPASANG':'BELUM ADA'}</span></div>
+              {productionAssets.music?.url && <audio className="asset-audio" src={productionAssets.music.url} controls />}
+              {productionAssets.music && <div className="asset-file"><FileAudio size={14}/><span>{productionAssets.music.name}</span><button className="asset-remove" onClick={()=>removeProductionAsset('music')} title="Hapus musik"><Trash2 size={14}/></button></div>}
+              <label className="upload-button"><Upload size={14}/>{uploadingAsset==='music'?'Mengunggah…':productionAssets.music?'Ganti musik':'Pilih musik'}<input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/aac,audio/ogg,.mp3,.m4a,.wav" disabled={!active || !!uploadingAsset} onChange={e=>{uploadProductionAsset(e.target.files?.[0],'music');e.target.value=''}} /></label>
+            </div>
+            <p className="asset-footnote">Maksimal 100 MB per file. File disimpan secara privat di akun proyek ini. Tahap upload belum menggabungkan aset menjadi MP4 final.</p>
+          </div>
+          <div className="panel music-panel"><div className="panel-head"><div className="step">05</div><div><h3>Arah musik</h3><p>Instruksi musik yang mengikuti emosi cerita.</p></div><AudioLines className="panel-icon"/></div><textarea className="prompt-text" value={story.musicPrompt} onChange={e=>setStory({...story,musicPrompt:e.target.value})}/><button className="copy-btn" onClick={()=>{navigator.clipboard.writeText(story.musicPrompt);notify('Arahan musik disalin.')}}><Copy size={13}/> Salin prompt musik</button></div>
           <div className="save-row"><button className="secondary" onClick={()=>downloadJSON(exportData)}><ArrowDownToLine size={16}/> Unduh storyboard JSON</button><button className="primary" onClick={saveProject} disabled={saving}>{saving?<LoaderCircle className="spin" size={16}/>:<Save size={16}/>} {active?'Simpan perubahan':'Simpan proyek'}</button></div>
           </>}
         </section>
