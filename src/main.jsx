@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { FFmpeg } from '@ffmpeg/ffmpeg'
+import { toBlobURL } from '@ffmpeg/util'
 import { createRoot } from 'react-dom/client'
 import { createClient } from '@supabase/supabase-js'
 import {
@@ -130,6 +132,9 @@ function App() {
   const [page, setPage] = useState('studio')
   const [productionAssets, setProductionAssets] = useState({ scenes: {}, music: null })
   const [uploadingAsset, setUploadingAsset] = useState('')
+  const [rendering, setRendering] = useState(false)
+  const [renderProgress, setRenderProgress] = useState('')
+  const [renderError, setRenderError] = useState('')
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return }
@@ -229,6 +234,139 @@ function App() {
     const { error: saveError } = await supabase.from('short_projects').update({ production_assets: dbAssets }).eq('id', active)
     if (saveError) notify(saveError.message); else notify('Aset dihapus.')
   }
+  async function renderShort() {
+    setRenderError('')
+    if (!story || story.scenes.length !== 4) return
+    const clips = story.scenes.map(scene => productionAssets.scenes?.[scene.id])
+    if (clips.some(asset => !asset?.url) || !productionAssets.music?.url) {
+      return notify('Lengkapi 4 video adegan dan 1 musik terlebih dahulu.')
+    }
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+      return setRenderError('Browser ini belum mendukung perekaman video. Gunakan Google Chrome versi terbaru di komputer.')
+    }
+    setRendering(true)
+    let audioContext
+    let music
+    try {
+      setRenderProgress('Menyiapkan kanvas video 9:16…')
+      const canvas = document.createElement('canvas')
+      canvas.width = 1080; canvas.height = 1920
+      const ctx = canvas.getContext('2d')
+      const videoStream = canvas.captureStream(30)
+      audioContext = new (window.AudioContext || window.webkitAudioContext)()
+      const destination = audioContext.createMediaStreamDestination()
+      music = new Audio()
+      music.crossOrigin = 'anonymous'
+      music.src = productionAssets.music.url
+      music.loop = true
+      const musicSource = audioContext.createMediaElementSource(music)
+      const gain = audioContext.createGain()
+      gain.gain.value = 0.82
+      musicSource.connect(gain); gain.connect(destination)
+      await audioContext.resume()
+      const stream = new MediaStream([...videoStream.getVideoTracks(), ...destination.stream.getAudioTracks()])
+      const mime = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type))
+      if (!mime) throw new Error('Perekam WebM tidak tersedia di browser ini.')
+      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 })
+      const chunks = []
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
+      const stopped = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Perekaman video gagal.')) })
+      recorder.start(1000)
+      await music.play()
+      const segmentSeconds = Number(duration) / 4
+      for (let i = 0; i < story.scenes.length; i++) {
+        setRenderProgress('Menyusun adegan ' + (i + 1) + ' dari 4…')
+        const scene = story.scenes[i]
+        const video = document.createElement('video')
+        video.crossOrigin = 'anonymous'
+        video.muted = true
+        video.playsInline = true
+        video.src = clips[i].url
+        await new Promise((resolve, reject) => {
+          video.onloadedmetadata = resolve
+          video.onerror = () => reject(new Error('Video adegan ' + (i + 1) + ' gagal dibaca. Pastikan file dapat diputar.'))
+          video.load()
+        })
+        const start = performance.now()
+        await video.play()
+        await new Promise((resolve, reject) => {
+          const draw = async () => {
+            try {
+              const elapsed = (performance.now() - start) / 1000
+              if (elapsed >= segmentSeconds) { video.pause(); resolve(); return }
+              if (video.ended || (video.duration && video.currentTime >= video.duration - 0.08)) {
+                video.currentTime = 0
+                await video.play()
+              }
+              const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight)
+              const w = video.videoWidth * scale, h = video.videoHeight * scale
+              ctx.fillStyle = '#080b09'; ctx.fillRect(0, 0, canvas.width, canvas.height)
+              ctx.drawImage(video, (canvas.width-w)/2, (canvas.height-h)/2, w, h)
+              const fade = Math.min(1, elapsed / 0.45, (segmentSeconds-elapsed) / 0.4)
+              ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fillRect(0,0,canvas.width,canvas.height)
+              const lines = (scene.screenText || '').trim().split(/\s+/)
+              const wrapped = []
+              let line = ''
+              ctx.font = '600 68px Arial'
+              for (const word of lines) {
+                const test = line ? line + ' ' + word : word
+                if (ctx.measureText(test).width > 900 && line) { wrapped.push(line); line = word } else line = test
+              }
+              if (line) wrapped.push(line)
+              const shown = wrapped.slice(0, 5)
+              const lineHeight = 92
+              const centerY = canvas.height * 0.53
+              ctx.globalAlpha = Math.max(0, fade)
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+              ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 4
+              ctx.fillStyle = '#fff8e8'
+              shown.forEach((txt, n) => ctx.fillText(txt, canvas.width/2, centerY + (n-(shown.length-1)/2)*lineHeight, 940))
+              ctx.shadowBlur = 0; ctx.shadowOffsetY = 0
+              ctx.globalAlpha = 0.9; ctx.font = '500 25px Arial'; ctx.fillStyle = '#e4e8d8'
+              ctx.fillText('K U B A N G   K A T A', canvas.width/2, 130)
+              ctx.globalAlpha = 1
+              requestAnimationFrame(draw)
+            } catch (err) { reject(err) }
+          }
+          requestAnimationFrame(draw)
+        })
+        video.pause(); video.removeAttribute('src'); video.load()
+      }
+      music.pause()
+      recorder.stop()
+      await stopped
+      stream.getTracks().forEach(track => track.stop())
+      const webm = new Blob(chunks, { type: mime })
+      if (!webm.size) throw new Error('Hasil rekaman kosong. Coba ulangi proses.')
+      setRenderProgress('Mengubah hasil rekaman menjadi MP4…')
+      const ffmpeg = new FFmpeg()
+      const base = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd'
+      await ffmpeg.load({
+        coreURL: await toBlobURL(base + '/ffmpeg-core.js', 'text/javascript'),
+        wasmURL: await toBlobURL(base + '/ffmpeg-core.wasm', 'application/wasm')
+      })
+      await ffmpeg.writeFile('kubang-kata.webm', new Uint8Array(await webm.arrayBuffer()))
+      const result = await ffmpeg.exec(['-i','kubang-kata.webm','-t',String(duration),'-vf','scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart','kubang-kata-final.mp4'])
+      if (result !== 0) throw new Error('Konversi MP4 gagal. Periksa format video dan coba lagi.')
+      const output = await ffmpeg.readFile('kubang-kata-final.mp4')
+      const mp4 = new Blob([output], { type: 'video/mp4' })
+      const url = URL.createObjectURL(mp4)
+      const link = document.createElement('a')
+      link.href = url; link.download = (title || 'kubang-kata').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') + '.mp4'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+      setRenderProgress('')
+      notify('MP4 berhasil dibuat dan diunduh.')
+    } catch (error) {
+      setRenderError(error?.message || 'Render gagal. Periksa kembali aset video dan musik.')
+      setRenderProgress('')
+    } finally {
+      music?.pause()
+      if (audioContext && audioContext.state !== 'closed') await audioContext.close()
+      setRendering(false)
+    }
+  }
+
   async function deleteProject(id) {
     if (!window.confirm('Hapus proyek ini?')) return
     const { error } = await supabase.from('short_projects').delete().eq('id', id)
@@ -273,7 +411,8 @@ function App() {
               {productionAssets.music && <div className="asset-file"><FileAudio size={14}/><span>{productionAssets.music.name}</span><button className="asset-remove" onClick={()=>removeProductionAsset('music')} title="Hapus musik"><Trash2 size={14}/></button></div>}
               <label className="upload-button"><Upload size={14}/>{uploadingAsset==='music'?'Mengunggah…':productionAssets.music?'Ganti musik':'Pilih musik'}<input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/aac,audio/ogg,.mp3,.m4a,.wav" disabled={!active || !!uploadingAsset} onChange={e=>{uploadProductionAsset(e.target.files?.[0],'music');e.target.value=''}} /></label>
             </div>
-            <p className="asset-footnote">Maksimal 100 MB per file. File disimpan secara privat di akun proyek ini. Tahap upload belum menggabungkan aset menjadi MP4 final.</p>
+            <p className="asset-footnote">Maksimal 100 MB per file. File disimpan secara privat di akun proyek ini. Render menyusun empat klip, menambahkan teks adegan, lalu menggabungkan musik menjadi MP4 vertikal.</p>
+            <div className="render-box"><button className="primary render-button" onClick={renderShort} disabled={rendering || !active || story.scenes.some(scene=>!productionAssets.scenes?.[scene.id]?.url) || !productionAssets.music?.url}>{rendering?<LoaderCircle className="spin" size={17}/>:<Film size={17}/>} {rendering?'Sedang membuat MP4…':'Buat & Unduh MP4'}</button><small>MP4 1080 × 1920 · 30 FPS · H.264 + AAC · durasi {duration} detik</small>{renderProgress && <div className="render-progress">{renderProgress}</div>}{renderError && <div className="render-error">{renderError}</div>}</div>
           </div>
           <div className="panel music-panel"><div className="panel-head"><div className="step">05</div><div><h3>Arah musik</h3><p>Instruksi musik yang mengikuti emosi cerita.</p></div><AudioLines className="panel-icon"/></div><textarea className="prompt-text" value={story.musicPrompt} onChange={e=>setStory({...story,musicPrompt:e.target.value})}/><button className="copy-btn" onClick={()=>{navigator.clipboard.writeText(story.musicPrompt);notify('Arahan musik disalin.')}}><Copy size={13}/> Salin prompt musik</button></div>
           <div className="save-row"><button className="secondary" onClick={()=>downloadJSON(exportData)}><ArrowDownToLine size={16}/> Unduh storyboard JSON</button><button className="primary" onClick={saveProject} disabled={saving}>{saving?<LoaderCircle className="spin" size={16}/>:<Save size={16}/>} {active?'Simpan perubahan':'Simpan proyek'}</button></div>
