@@ -347,11 +347,10 @@ function App() {
       const ffmpeg = new FFmpeg()
       const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd'
       setRenderProgress('Mengunduh mesin konversi MP4 (sekitar 31 MB)…')
-      const [coreURL, wasmURL] = await Promise.all([
-        toBlobURL(coreBase + '/ffmpeg-core.js', 'text/javascript'),
-        toBlobURL(coreBase + '/ffmpeg-core.wasm', 'application/wasm')
-      ])
-      await ffmpeg.load({ coreURL, wasmURL })
+      const wasmURL = await toBlobURL(coreBase + '/ffmpeg-core.wasm', 'application/wasm')
+      // Keep the JavaScript core on its HTTPS origin. Importing it through a
+      // blob URL can fail inside FFmpeg's worker in some browser environments.
+      await ffmpeg.load({ coreURL: coreBase + '/ffmpeg-core.js', wasmURL })
       renderStage = 'Menjalankan konversi H.264/AAC'
       await ffmpeg.writeFile('kubang-kata.webm', new Uint8Array(await webm.arrayBuffer()))
       const result = await ffmpeg.exec(['-i','kubang-kata.webm','-t',String(duration),'-vf','scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart','kubang-kata-final.mp4'])
