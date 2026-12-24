@@ -247,7 +247,9 @@ function App() {
     setRendering(true)
     let audioContext
     let music
+    let renderStage = 'Menyiapkan render'
     try {
+      renderStage = 'Menyiapkan kanvas dan perekam video'
       setRenderProgress('Menyiapkan kanvas video 9:16…')
       const canvas = document.createElement('canvas')
       canvas.width = 1080; canvas.height = 1920
@@ -272,10 +274,12 @@ function App() {
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
       const stopped = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Perekaman video gagal.')) })
       recorder.start(1000)
+      renderStage = 'Memutar musik latar'
       await music.play()
       const segmentSeconds = Number(duration) / 4
       for (let i = 0; i < story.scenes.length; i++) {
         setRenderProgress('Menyusun adegan ' + (i + 1) + ' dari 4…')
+        renderStage = 'Memuat video adegan ' + (i + 1)
         const scene = story.scenes[i]
         const video = document.createElement('video')
         video.crossOrigin = 'anonymous'
@@ -283,7 +287,7 @@ function App() {
         video.playsInline = true
         video.src = clips[i].url
         await new Promise((resolve, reject) => {
-          video.onloadedmetadata = resolve
+          video.onloadeddata = resolve
           video.onerror = () => reject(new Error('Video adegan ' + (i + 1) + ' gagal dibaca. Pastikan file dapat diputar.'))
           video.load()
         })
@@ -338,6 +342,7 @@ function App() {
       stream.getTracks().forEach(track => track.stop())
       const webm = new Blob(chunks, { type: mime })
       if (!webm.size) throw new Error('Hasil rekaman kosong. Coba ulangi proses.')
+      renderStage = 'Memuat mesin konversi MP4'
       setRenderProgress('Mengubah hasil rekaman menjadi MP4…')
       const ffmpeg = new FFmpeg()
       const base = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd'
@@ -345,6 +350,7 @@ function App() {
         coreURL: await toBlobURL(base + '/ffmpeg-core.js', 'text/javascript'),
         wasmURL: await toBlobURL(base + '/ffmpeg-core.wasm', 'application/wasm')
       })
+      renderStage = 'Menjalankan konversi H.264/AAC'
       await ffmpeg.writeFile('kubang-kata.webm', new Uint8Array(await webm.arrayBuffer()))
       const result = await ffmpeg.exec(['-i','kubang-kata.webm','-t',String(duration),'-vf','scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart','kubang-kata-final.mp4'])
       if (result !== 0) throw new Error('Konversi MP4 gagal. Periksa format video dan coba lagi.')
@@ -358,7 +364,8 @@ function App() {
       setRenderProgress('')
       notify('MP4 berhasil dibuat dan diunduh.')
     } catch (error) {
-      setRenderError(error?.message || 'Render gagal. Periksa kembali aset video dan musik.')
+      const detail = error?.message || error?.name || (typeof error === 'string' ? error : JSON.stringify(error)) || 'Kesalahan tidak diketahui'
+      setRenderError('Gagal pada tahap: ' + renderStage + '. Detail: ' + detail + '. Periksa Console browser jika detail ini belum menjelaskan penyebabnya.')
       setRenderProgress('')
     } finally {
       music?.pause()
