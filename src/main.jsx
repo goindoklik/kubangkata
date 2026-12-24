@@ -1,6 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { FFmpeg } from '@ffmpeg/ffmpeg'
-import { toBlobURL } from '@ffmpeg/util'
 import { createRoot } from 'react-dom/client'
 import { createClient } from '@supabase/supabase-js'
 import {
@@ -267,8 +265,13 @@ function App() {
       musicSource.connect(gain); gain.connect(destination)
       await audioContext.resume()
       const stream = new MediaStream([...videoStream.getVideoTracks(), ...destination.stream.getAudioTracks()])
-      const mime = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type))
-      if (!mime) throw new Error('Perekam WebM tidak tersedia di browser ini.')
+      // Prefer native MP4 recording when the browser supports it. This avoids
+      // loading FFmpeg/WASM (and its SIMD requirements) entirely.
+      const mp4Mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4'].find(type => MediaRecorder.isTypeSupported(type))
+      const webmMime = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type))
+      const mime = mp4Mime || webmMime
+      if (!mime) throw new Error('Browser ini tidak mendukung perekaman MP4 atau WebM.')
+      const nativeMp4 = mime.startsWith('video/mp4')
       const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 })
       const chunks = []
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
@@ -342,28 +345,17 @@ function App() {
       stream.getTracks().forEach(track => track.stop())
       const webm = new Blob(chunks, { type: mime })
       if (!webm.size) throw new Error('Hasil rekaman kosong. Coba ulangi proses.')
-      renderStage = 'Memuat mesin konversi MP4'
-      setRenderProgress('Mengubah hasil rekaman menjadi MP4…')
-      const ffmpeg = new FFmpeg()
-      const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.13.0/dist/umd'
-      setRenderProgress('Mengunduh mesin konversi MP4 (sekitar 31 MB)…')
-      const wasmURL = await toBlobURL(coreBase + '/ffmpeg-core.wasm', 'application/wasm')
-      // Keep the JavaScript core on its HTTPS origin. Importing it through a
-      // blob URL can fail inside FFmpeg's worker in some browser environments.
-      await ffmpeg.load({ coreURL: coreBase + '/ffmpeg-core.js', wasmURL })
-      renderStage = 'Menjalankan konversi H.264/AAC'
-      await ffmpeg.writeFile('kubang-kata.webm', new Uint8Array(await webm.arrayBuffer()))
-      const result = await ffmpeg.exec(['-i','kubang-kata.webm','-t',String(duration),'-vf','scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart','kubang-kata-final.mp4'])
-      if (result !== 0) throw new Error('Konversi MP4 gagal. Periksa format video dan coba lagi.')
-      const output = await ffmpeg.readFile('kubang-kata-final.mp4')
-      const mp4 = new Blob([output], { type: 'video/mp4' })
-      const url = URL.createObjectURL(mp4)
+      const outputBlob = new Blob(chunks, { type: mime })
+      if (!outputBlob.size) throw new Error('Hasil rekaman kosong. Coba ulangi proses.')
+      const url = URL.createObjectURL(outputBlob)
       const link = document.createElement('a')
-      link.href = url; link.download = (title || 'kubang-kata').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') + '.mp4'
+      const baseName = (title || 'kubang-kata').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+      link.href = url
+      link.download = baseName + (nativeMp4 ? '.mp4' : '.webm')
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 60000)
       setRenderProgress('')
-      notify('MP4 berhasil dibuat dan diunduh.')
+      notify(nativeMp4 ? 'MP4 berhasil dibuat dan diunduh tanpa mesin konversi tambahan.' : 'Browser belum mendukung rekaman MP4 langsung. Video diunduh sebagai WebM agar tidak gagal.')
     } catch (error) {
       const detail = error?.message || error?.name || (typeof error === 'string' ? error : JSON.stringify(error)) || 'Kesalahan tidak diketahui'
       setRenderError('Gagal pada tahap: ' + renderStage + '. Detail: ' + detail + '. Periksa Console browser jika detail ini belum menjelaskan penyebabnya.')
