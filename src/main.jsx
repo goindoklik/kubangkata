@@ -189,7 +189,7 @@ function App() {
       <div className="side-label">WORKSPACE</div>
       <button className={page==='studio'?'nav active':'nav'} onClick={()=>setPage('studio')}><Clapperboard size={17}/> Studio Produksi</button>
       <button className={page==='projects'?'nav active':'nav'} onClick={()=>setPage('projects')}><FolderOpen size={17}/> Proyek Saya <span className="count">{projects.length}</span></button>
-      <div className="side-bottom"><div className="profile"><div className="avatar">{session.user.email?.[0]?.toUpperCase()}</div><div className="profile-text"><b>{session.user.email}</b><span>Creator</span></div></div><button className="nav muted-nav" onClick={signOut}><LogOut size={16}/> Keluar</button></div>
+      <div className="side-bottom"><div className="profile"><div className="avatar">{session.user.email?.[0]?.toUpperCase()}</div><div className="profile-text"><b>{session.user.email}</b><span>{session.user.app_metadata?.role === 'admin' ? 'Administrator' : 'Creator'}</span></div></div><button className="nav muted-nav" onClick={signOut}><LogOut size={16}/> Keluar</button></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><span className="eyebrow">KUBANG KATA / WORKSPACE</span><h2>{page==='projects'?'Proyek Saya':'Studio Produksi'}</h2></div><button className="primary" onClick={startNew}><Plus size={17}/> Proyek baru</button></header>
