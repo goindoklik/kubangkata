@@ -349,8 +349,7 @@ function App() {
       await ffmpeg.load({
         coreURL: coreBase + '/ffmpeg-core.js',
         wasmURL: coreBase + '/ffmpeg-core.wasm',
-        workerURL: coreBase + '/ffmpeg-core.worker.js'
-      })
+          })
       renderStage = 'Menjalankan konversi H.264/AAC'
       await ffmpeg.writeFile('kubang-kata.webm', new Uint8Array(await webm.arrayBuffer()))
       const result = await ffmpeg.exec(['-i','kubang-kata.webm','-t',String(duration),'-vf','scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-movflags','+faststart','kubang-kata-final.mp4'])
