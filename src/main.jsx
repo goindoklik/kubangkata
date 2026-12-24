@@ -345,7 +345,7 @@ function App() {
       renderStage = 'Memuat mesin konversi MP4'
       setRenderProgress('Mengubah hasil rekaman menjadi MP4…')
       const ffmpeg = new FFmpeg()
-      const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd'
+      const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.13.0/dist/umd'
       setRenderProgress('Mengunduh mesin konversi MP4 (sekitar 31 MB)…')
       const wasmURL = await toBlobURL(coreBase + '/ffmpeg-core.wasm', 'application/wasm')
       // Keep the JavaScript core on its HTTPS origin. Importing it through a
