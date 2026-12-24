@@ -133,6 +133,15 @@ function App() {
   const [rendering, setRendering] = useState(false)
   const [renderProgress, setRenderProgress] = useState('')
   const [renderError, setRenderError] = useState('')
+  const [previewScene, setPreviewScene] = useState(0)
+
+  useEffect(() => {
+    if (!story?.scenes?.length) { setPreviewScene(0); return }
+    setPreviewScene(0)
+    const beatMs = Math.max(1000, (Number(duration) / story.scenes.length) * 1000)
+    const timer = window.setInterval(() => setPreviewScene(current => (current + 1) % story.scenes.length), beatMs)
+    return () => window.clearInterval(timer)
+  }, [story, duration])
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return }
@@ -436,7 +445,7 @@ function App() {
           <div className="save-row"><button className="secondary" onClick={()=>downloadJSON(exportData)}><ArrowDownToLine size={16}/> Unduh storyboard JSON</button><button className="primary" onClick={saveProject} disabled={saving}>{saving?<LoaderCircle className="spin" size={16}/>:<Save size={16}/>} {active?'Simpan perubahan':'Simpan proyek'}</button></div>
           </>}
         </section>
-        <aside className="preview-column"><div className="preview-sticky"><div className="preview-title"><div><span className="eyebrow">LIVE OVERVIEW</span><h3>Alur video</h3></div><span className="pill">9:16</span></div><div className="phone-frame"><div className="phone-inner">{story ? <><div className="preview-tag">KUBANG KATA</div><div className="preview-copy"><span>{story.hook}</span><b>{story.closing}</b></div><div className="preview-footer"><span>STORYTELLING · {duration}S</span><Aperture size={15}/></div></> : <div className="preview-empty"><Aperture size={30}/><span>PREVIEW STORY</span><small>Storyboard akan tampil di sini</small></div>}</div></div><div className="preview-stats"><div><span>FORMAT</span><b>9:16</b></div><div><span>DURASI</span><b>{duration} detik</b></div><div><span>ADEGAN</span><b>{story?.scenes.length || 4} beat</b></div></div><div className="workflow-note"><Sparkles size={16}/><p><b>Alur produksi</b><br/>Storyboard → Google Flow → ACE Music → Gabungkan klip → Shorts siap unggah.</p></div><p className="small muted">Tahap ini menghasilkan naskah dan prompt. Render video otomatis akan ditambahkan setelah koneksi layanan aset dan mesin render dikonfigurasi.</p></div></aside>
+        <aside className="preview-column"><div className="preview-sticky"><div className="preview-title"><div><span className="eyebrow">LIVE OVERVIEW</span><h3>Alur video</h3></div><span className="pill">9:16</span></div><div className="phone-frame"><div className="phone-inner">{story ? <><div className="preview-tag">KUBANG KATA</div><div className="preview-copy" key={previewScene}><span className="preview-scene-label">ADEGAN 0{previewScene + 1} / 0{story.scenes.length}</span><b>{story.scenes[previewScene]?.screenText || " "}</b></div><div className="preview-footer"><span>{story.scenes[previewScene]?.label} · {duration}S</span><Aperture size={15}/></div></> : <div className="preview-empty"><Aperture size={30}/><span>PREVIEW STORY</span><small>Storyboard akan tampil di sini</small></div>}</div></div><div className="preview-stats"><div><span>FORMAT</span><b>9:16</b></div><div><span>DURASI</span><b>{duration} detik</b></div><div><span>ADEGAN</span><b>{story?.scenes.length || 4} beat</b></div></div><div className="workflow-note"><Sparkles size={16}/><p><b>Alur produksi</b><br/>Storyboard → Google Flow → ACE Music → Gabungkan klip → Shorts siap unggah.</p></div><p className="small muted">Tahap ini menghasilkan naskah dan prompt. Render video otomatis akan ditambahkan setelah koneksi layanan aset dan mesin render dikonfigurasi.</p></div></aside>
       </div>}
       {toast && <div className="toast"><Check size={16}/>{toast}</div>}
     </main>
