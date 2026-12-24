@@ -345,10 +345,11 @@ function App() {
       renderStage = 'Memuat mesin konversi MP4'
       setRenderProgress('Mengubah hasil rekaman menjadi MP4…')
       const ffmpeg = new FFmpeg()
-      const base = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd'
+      const coreBase = window.location.origin + '/ffmpeg'
       await ffmpeg.load({
-        coreURL: await toBlobURL(base + '/ffmpeg-core.js', 'text/javascript'),
-        wasmURL: await toBlobURL(base + '/ffmpeg-core.wasm', 'application/wasm')
+        coreURL: coreBase + '/ffmpeg-core.js',
+        wasmURL: coreBase + '/ffmpeg-core.wasm',
+        workerURL: coreBase + '/ffmpeg-core.worker.js'
       })
       renderStage = 'Menjalankan konversi H.264/AAC'
       await ffmpeg.writeFile('kubang-kata.webm', new Uint8Array(await webm.arrayBuffer()))
