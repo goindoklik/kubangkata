@@ -1,0 +1,185 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createClient } from '@supabase/supabase-js'
+import {
+  Aperture, ArrowDownToLine, ArrowLeft, ArrowRight, AudioLines, Check, CheckCircle2,
+  Clapperboard, Clock3, Copy, Film, FolderOpen, Layers3, LoaderCircle, LogOut,
+  Menu, MessageSquareQuote, Plus, Save, Settings2, Sparkles, WandSparkles, X
+} from 'lucide-react'
+import './style.css'
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
+const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
+const supabase = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY) : null
+
+const sceneSeeds = [
+  { id: 's1', time: '00–03 dtk', label: 'HOOK', purpose: 'Hentikan scroll', shot: 'Extreme close-up dengan detail emosional yang langsung memancing rasa ingin tahu.', movement: 'Slow push-in, gerakan kamera halus, kontras sinematik.', },
+  { id: 's2', time: '03–09 dtk', label: 'AWAL CERITA', purpose: 'Bangun situasi', shot: 'Adegan kehidupan sehari-hari yang memperlihatkan konflik atau keadaan dalam kutipan.', movement: 'Tracking shot perlahan, depth of field dangkal.', },
+  { id: 's3', time: '09–17 dtk', label: 'TITIK BALIK', purpose: 'Sampaikan makna', shot: 'Perubahan suasana atau tindakan simbolis yang menggambarkan inti pesan.', movement: 'Pergerakan kamera meningkat perlahan, cahaya mulai berubah.', },
+  { id: 's4', time: '17–25 dtk', label: 'PUNCHLINE', purpose: 'Tinggalkan kesan', shot: 'Visual penutup yang kuat, sederhana, dan mudah diingat; sisakan ruang untuk teks.', movement: 'Wide cinematic reveal lalu berhenti pada komposisi yang bisa di-loop.', },
+]
+
+function buildStoryboard(quote, category = 'Renungan') {
+  const clean = quote.trim().replace(/\s+/g, ' ')
+  const words = clean.split(' ')
+  const cut = Math.max(3, Math.ceil(words.length * 0.36))
+  const hook = words.slice(0, cut).join(' ')
+  const payoff = words.slice(cut).join(' ') || clean
+  const moods = /jangan|sakit|kehilangan|jatuh|gagal|sedih|luka/i.test(clean)
+    ? ['sunyi, dingin, reflektif', 'sendu dan realistis', 'hangat, penuh harapan', 'tenang dan melegakan']
+    : /bahagia|cinta|syukur|rezeki|senyum|harapan/i.test(clean)
+      ? ['hangat, intim, penuh harapan', 'hidup dan natural', 'optimistis, cahaya keemasan', 'damai dan membekas']
+      : ['misterius dan kontras', 'realistis, sedikit tegang', 'dramatis dan kontemplatif', 'kuat, tenang, sinematik']
+  const shots = [
+    'Detail objek atau ekspresi yang menyiratkan masalah. Contoh: tetes hujan di kaca, tangan menggenggam erat, atau langkah yang terhenti.',
+    'Satu tokoh dalam aktivitas keseharian, terlihat kecil di dalam lingkungan. Tampilkan masalah tanpa dialog.',
+    'Simbol perubahan: pintu terbuka, cahaya menembus awan, seseorang kembali melangkah, atau benda yang berubah fungsi.',
+    'Komposisi akhir yang lapang dan kuat: jalan menuju cahaya, siluet dari kejauhan, atau objek utama dalam suasana hening.',
+  ]
+  const textBeats = [hook, words.slice(cut, Math.ceil(words.length * .68)).join(' '), words.slice(Math.ceil(words.length * .68)).join(' '), payoff]
+  return {
+    hook: hook.endsWith('…') ? hook : hook + '…',
+    closing: payoff,
+    scenes: sceneSeeds.map((seed, i) => ({
+      ...seed,
+      screenText: (textBeats[i] || (i === 3 ? clean : '')).trim(),
+      visual: shots[i],
+      prompt: `Vertical 9:16 cinematic live-action storytelling, ${shots[i]} ${moods[i]}. Indonesian everyday-life atmosphere, natural human behavior, premium film lighting, realistic textures, subtle film grain, shallow depth of field, no text, no subtitles, no logos, no watermark. ${seed.movement} Consistent color grade and visual continuity.`,
+    })),
+    musicPrompt: `Original instrumental background for an Indonesian wisdom quote about: ${clean}. Mood: ${moods[1]}. Build a subtle emotional rise from restrained piano or warm ambient texture into a memorable but understated climax near the final line. No vocals, no lyrics, no recognizable melody, clean mix, 25 seconds, seamless gentle ending.`,
+    category,
+  }
+}
+
+function downloadJSON(data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `kubang-kata-${Date.now()}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+function AuthGate() {
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+  async function sendLink(e) {
+    e.preventDefault()
+    if (!supabase) return
+    setBusy(true); setError('')
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } })
+    setBusy(false)
+    if (error) setError(error.message); else setSent(true)
+  }
+  if (!supabase) return <div className="setup-screen"><div className="brand-mark"><Aperture size={25}/></div><p className="eyebrow">KUBANG KATA / STUDIO</p><h1>Studio sedang disiapkan.</h1><p className="muted">Tambahkan <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_ANON_KEY</code> pada environment Cloudflare Pages atau file <code>.env.local</code>.</p><p className="muted small">Gunakan publishable/anon key. Jangan gunakan service_role key di browser.</p></div>
+  return <div className="auth-screen"><div className="auth-card"><div className="brand-mark"><Aperture size={25}/></div><p className="eyebrow">KUBANG KATA / STUDIO</p><h1>Cerita yang kuat.<br/><em>Kata yang membekas.</em></h1><p className="muted">Masuk untuk menyimpan storyboard dan melanjutkan produksi Shorts.</p>
+    {sent ? <div className="notice success"><CheckCircle2 size={18}/> Link masuk sudah dikirim ke {email}. Periksa kotak masuk.</div> : <form onSubmit={sendLink}><label>Email</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="nama@email.com" required/><button className="primary full" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <ArrowRight size={17}/>} Kirim link masuk</button></form>}
+    {error && <p className="error">{error}</p>}<p className="small muted">Login aman melalui Supabase Auth · tanpa password</p>
+  </div></div>
+}
+
+function App() {
+  const [session, setSession] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [projects, setProjects] = useState([])
+  const [active, setActive] = useState(null)
+  const [quote, setQuote] = useState('')
+  const [category, setCategory] = useState('Renungan')
+  const [duration, setDuration] = useState(25)
+  const [story, setStory] = useState(null)
+  const [title, setTitle] = useState('Proyek Shorts Baru')
+  const [saving, setSaving] = useState(false)
+  const [toast, setToast] = useState('')
+  const [page, setPage] = useState('studio')
+
+  useEffect(() => {
+    if (!supabase) { setLoading(false); return }
+    supabase.auth.getSession().then(({data}) => { setSession(data.session); setLoading(false) })
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => setSession(next))
+    return () => listener.subscription.unsubscribe()
+  }, [])
+
+  async function loadProjects() {
+    if (!session?.user) return
+    const { data, error } = await supabase.from('short_projects').select('*').order('updated_at', { ascending: false })
+    if (!error) setProjects(data || [])
+  }
+  useEffect(() => { if (session) loadProjects() }, [session])
+
+  function notify(message) { setToast(message); window.setTimeout(() => setToast(''), 2600) }
+  function startNew() {
+    setActive(null); setQuote(''); setCategory('Renungan'); setDuration(25)
+    setStory(null); setTitle('Proyek Shorts Baru'); setPage('studio')
+  }
+  function generate() {
+    if (!quote.trim()) return
+    const generated = buildStoryboard(quote, category)
+    setStory(generated)
+    setTitle(quote.trim().split(/[.!?]/)[0].slice(0, 58) || 'Proyek Shorts Baru')
+  }
+  function updateScene(index, key, value) {
+    setStory(current => ({ ...current, scenes: current.scenes.map((scene, i) => i === index ? { ...scene, [key]: value } : scene) }))
+  }
+  async function saveProject() {
+    if (!session?.user || !story) return
+    setSaving(true)
+    const payload = { user_id: session.user.id, title, quote, category, duration_seconds: duration, hook: story.hook, closing: story.closing, scenes: story.scenes, music_prompt: story.musicPrompt, status: 'draft', updated_at: new Date().toISOString() }
+    const result = active
+      ? await supabase.from('short_projects').update(payload).eq('id', active).select().single()
+      : await supabase.from('short_projects').insert(payload).select().single()
+    setSaving(false)
+    if (result.error) return notify('Gagal menyimpan: ' + result.error.message)
+    setActive(result.data.id); await loadProjects(); notify('Storyboard tersimpan.')
+  }
+  function openProject(p) {
+    setActive(p.id); setQuote(p.quote); setCategory(p.category); setDuration(p.duration_seconds); setTitle(p.title)
+    setStory({ hook: p.hook, closing: p.closing, scenes: p.scenes, musicPrompt: p.music_prompt, category: p.category })
+    setPage('studio')
+  }
+  async function deleteProject(id) {
+    if (!window.confirm('Hapus proyek ini?')) return
+    const { error } = await supabase.from('short_projects').delete().eq('id', id)
+    if (error) notify(error.message); else { await loadProjects(); if (active === id) startNew(); notify('Proyek dihapus.') }
+  }
+  async function signOut() { await supabase.auth.signOut(); setSession(null) }
+
+  if (loading) return <div className="loading"><LoaderCircle className="spin" size={22}/> Menyiapkan studio…</div>
+  if (!session) return <AuthGate/>
+
+  const exportData = story ? { title, quote, category, duration_seconds: duration, ...story } : null
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="brand"><div className="brand-mark"><Aperture size={21}/></div><div><b>KUBANG KATA</b><span>STUDIO / 2.0</span></div></div>
+      <div className="side-label">WORKSPACE</div>
+      <button className={page==='studio'?'nav active':'nav'} onClick={()=>setPage('studio')}><Clapperboard size={17}/> Studio Produksi</button>
+      <button className={page==='projects'?'nav active':'nav'} onClick={()=>setPage('projects')}><FolderOpen size={17}/> Proyek Saya <span className="count">{projects.length}</span></button>
+      <div className="side-bottom"><div className="profile"><div className="avatar">{session.user.email?.[0]?.toUpperCase()}</div><div className="profile-text"><b>{session.user.email}</b><span>Creator</span></div></div><button className="nav muted-nav" onClick={signOut}><LogOut size={16}/> Keluar</button></div>
+    </aside>
+    <main className="main">
+      <header className="topbar"><div><span className="eyebrow">KUBANG KATA / WORKSPACE</span><h2>{page==='projects'?'Proyek Saya':'Studio Produksi'}</h2></div><button className="primary" onClick={startNew}><Plus size={17}/> Proyek baru</button></header>
+      {page==='projects' ? <section className="projects-page"><div className="section-head"><div><h3>Semua storyboard</h3><p className="muted">Draft yang tersimpan di ruang kerja Anda.</p></div><span className="pill">{projects.length} PROYEK</span></div>{projects.length===0 ? <div className="empty"><Layers3 size={28}/><h3>Belum ada proyek</h3><p>Storyboard yang disimpan akan muncul di sini.</p><button className="primary" onClick={startNew}>Mulai proyek pertama</button></div> : <div className="project-grid">{projects.map(p=><article className="project-card" key={p.id}><div className="project-cover"><Film size={25}/><span>{p.duration_seconds} DETIK</span></div><div className="project-info"><span className="eyebrow">{p.category} · {new Date(p.updated_at).toLocaleDateString('id-ID')}</span><h3>{p.title}</h3><p>{p.quote}</p><div className="card-actions"><button className="text-btn" onClick={()=>openProject(p)}>Buka proyek <ArrowRight size={14}/></button><button className="icon-btn danger" title="Hapus" onClick={()=>deleteProject(p.id)}><X size={16}/></button></div></div></article>)}</div>}</section> :
+      <div className="workspace">
+        <section className="editor-column">
+          <div className="panel input-panel"><div className="panel-head"><div className="step">01</div><div><h3>Masukkan kata bijak</h3><p>Mulai dari satu kalimat yang ingin disampaikan.</p></div><MessageSquareQuote className="panel-icon"/></div>
+            <textarea className="quote-input" value={quote} onChange={e=>setQuote(e.target.value)} placeholder="Tulis kutipan Kubang Kata di sini…"/>
+            <div className="input-row"><div><label>Kategori</label><select value={category} onChange={e=>setCategory(e.target.value)}><option>Kehidupan</option><option>Kata Bijak</option><option>Renungan</option><option>Motivasi</option></select></div><div><label>Durasi target</label><select value={duration} onChange={e=>setDuration(Number(e.target.value))}><option value={20}>20 detik</option><option value={25}>25 detik</option><option value={30}>30 detik</option></select></div><button className="primary generate" onClick={generate} disabled={!quote.trim()}><WandSparkles size={17}/> Buat storyboard</button></div>
+          </div>
+          {story && <><div className="panel hook-panel"><div className="panel-head"><div className="step">02</div><div><h3>Hook & penutup</h3><p>Kalimat kunci untuk membuka dan mengunci cerita.</p></div></div><label>HOOK PEMBUKA</label><input value={story.hook} onChange={e=>setStory({...story,hook:e.target.value})}/><label>PUNCHLINE / PENUTUP</label><input value={story.closing} onChange={e=>setStory({...story,closing:e.target.value})}/></div>
+          <div className="panel scenes-panel"><div className="panel-head"><div className="step">03</div><div><h3>Storyboard sinematik</h3><p>Empat adegan dengan teks layar dan prompt visual.</p></div><span className="pill">9:16 VERTICAL</span></div>
+            <div className="scene-list">{story.scenes.map((s,i)=><div className="scene" key={s.id}><div className="scene-top"><div className="scene-num">0{i+1}</div><div className="scene-meta"><b>{s.label}</b><span><Clock3 size={12}/> {s.time}</span></div><span className="scene-purpose">{s.purpose}</span></div><label>TEKS DI LAYAR</label><textarea className="scene-text" value={s.screenText} onChange={e=>updateScene(i,'screenText',e.target.value)}/><label>ARAHAN VISUAL / CERITA</label><textarea className="scene-text" value={s.visual} onChange={e=>updateScene(i,'visual',e.target.value)}/><label>PROMPT GOOGLE FLOW</label><textarea className="prompt-text" value={s.prompt} onChange={e=>updateScene(i,'prompt',e.target.value)}/><button className="copy-btn" onClick={()=>{navigator.clipboard.writeText(s.prompt);notify('Prompt adegan disalin.')}}><Copy size={13}/> Salin prompt adegan</button></div>)}</div>
+          </div>
+          <div className="panel music-panel"><div className="panel-head"><div className="step">04</div><div><h3>Arah musik</h3><p>Instruksi musik yang mengikuti emosi cerita.</p></div><AudioLines className="panel-icon"/></div><textarea className="prompt-text" value={story.musicPrompt} onChange={e=>setStory({...story,musicPrompt:e.target.value})}/><button className="copy-btn" onClick={()=>{navigator.clipboard.writeText(story.musicPrompt);notify('Arahan musik disalin.')}}><Copy size={13}/> Salin prompt musik</button></div>
+          <div className="save-row"><button className="secondary" onClick={()=>downloadJSON(exportData)}><ArrowDownToLine size={16}/> Unduh storyboard JSON</button><button className="primary" onClick={saveProject} disabled={saving}>{saving?<LoaderCircle className="spin" size={16}/>:<Save size={16}/>} {active?'Simpan perubahan':'Simpan proyek'}</button></div>
+          </>}
+        </section>
+        <aside className="preview-column"><div className="preview-sticky"><div className="preview-title"><div><span className="eyebrow">LIVE OVERVIEW</span><h3>Alur video</h3></div><span className="pill">9:16</span></div><div className="phone-frame"><div className="phone-inner">{story ? <><div className="preview-tag">KUBANG KATA</div><div className="preview-copy"><span>{story.hook}</span><b>{story.closing}</b></div><div className="preview-footer"><span>STORYTELLING · {duration}S</span><Aperture size={15}/></div></> : <div className="preview-empty"><Aperture size={30}/><span>PREVIEW STORY</span><small>Storyboard akan tampil di sini</small></div>}</div></div><div className="preview-stats"><div><span>FORMAT</span><b>9:16</b></div><div><span>DURASI</span><b>{duration} detik</b></div><div><span>ADEGAN</span><b>{story?.scenes.length || 4} beat</b></div></div><div className="workflow-note"><Sparkles size={16}/><p><b>Alur produksi</b><br/>Storyboard → Google Flow → ACE Music → Gabungkan klip → Shorts siap unggah.</p></div><p className="small muted">Tahap ini menghasilkan naskah dan prompt. Render video otomatis akan ditambahkan setelah koneksi layanan aset dan mesin render dikonfigurasi.</p></div></aside>
+      </div>}
+      {toast && <div className="toast"><Check size={16}/>{toast}</div>}
+    </main>
+  </div>
+}
+
+createRoot(document.getElementById('root')).render(<App/>)
