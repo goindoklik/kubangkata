@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import {
   Aperture, ArrowDownToLine, ArrowLeft, ArrowRight, AudioLines, Check, CheckCircle2,
   Clapperboard, Clock3, Copy, Film, FolderOpen, Layers3, LoaderCircle, LogOut,
-  Menu, MessageSquareQuote, Plus, Save, Settings2, Sparkles, WandSparkles, X,
+  Menu, MessageSquareQuote, Plus, Save, Settings2, Sparkles, WandSparkles, X, Search,
   Upload, Video, Music2, Trash2, FileAudio, FileVideo
 } from 'lucide-react'
 import './style.css'
@@ -202,6 +202,13 @@ function App() {
   const [driveStatus, setDriveStatus] = useState({ loading: true, connected: false, email: null })
   const [driveBusy, setDriveBusy] = useState(false)
   const [driveMigrating, setDriveMigrating] = useState(false)
+  const [libraryVideos, setLibraryVideos] = useState([])
+  const [libraryQuery, setLibraryQuery] = useState('')
+  const [libraryResults, setLibraryResults] = useState([])
+  const [libraryBusy, setLibraryBusy] = useState(false)
+  const [libraryTitle, setLibraryTitle] = useState('')
+  const [libraryCategory, setLibraryCategory] = useState('Kehidupan')
+  const [libraryTags, setLibraryTags] = useState('')
 
   useEffect(() => {
     if (!story?.scenes?.length) { setPreviewScene(0); return }
@@ -395,6 +402,62 @@ function App() {
       setRendering(false)
     }
   }
+
+  async function loadLibrary() {
+    if (!session?.access_token) return
+    setLibraryBusy(true)
+    try {
+      const response = await fetch('/api/library', { headers: { authorization: 'Bearer ' + session.access_token } })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Koleksi Video tidak dapat dimuat.')
+      setLibraryVideos(data.videos || [])
+    } catch (error) { notify(error.message) }
+    finally { setLibraryBusy(false) }
+  }
+  async function searchLibrarySource() {
+    if (!libraryQuery.trim()) return
+    setLibraryBusy(true); setLibraryResults([])
+    try {
+      const response = await fetch('/api/library/search?q=' + encodeURIComponent(libraryQuery.trim()), { headers: { authorization: 'Bearer ' + session.access_token } })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Pencarian video gagal.')
+      setLibraryResults(data.videos || [])
+      if (!data.videos?.length) notify('Tidak ditemukan video vertikal yang cocok.')
+    } catch (error) { notify(error.message) }
+    finally { setLibraryBusy(false) }
+  }
+  async function importLibraryVideo(video) {
+    setLibraryBusy(true)
+    try {
+      const response = await fetch('/api/library/import', {
+        method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' },
+        body: JSON.stringify({ ...video, category: libraryCategory, tags: libraryTags.split(',').map(x=>x.trim()).filter(Boolean) })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Video gagal dimasukkan ke koleksi.')
+      setLibraryResults(items => items.filter(item => item.source_video_id !== video.source_video_id))
+      await loadLibrary()
+      notify('Video berhasil diunduh ke Google Drive dan masuk Koleksi Video.')
+    } catch (error) { notify(error.message) }
+    finally { setLibraryBusy(false) }
+  }
+  async function uploadLibraryVideo(file) {
+    if (!file) return
+    const form = new FormData()
+    form.append('file', file)
+    form.append('title', libraryTitle.trim() || file.name)
+    form.append('category', libraryCategory)
+    form.append('tags', libraryTags)
+    setLibraryBusy(true)
+    try {
+      const response = await fetch('/api/library', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token }, body: form })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Upload video gagal.')
+      setLibraryTitle(''); await loadLibrary()
+      notify('Video berhasil disimpan ke Google Drive dan Koleksi Video.')
+    } catch (error) { notify(error.message) }
+    finally { setLibraryBusy(false) }
+  }
   async function deleteProject(id) {
     if (!window.confirm('Hapus proyek ini?')) return
     const { error } = await supabase.from('short_projects').delete().eq('id', id)
@@ -413,11 +476,29 @@ function App() {
       <button className={page==='studio'?'nav active':'nav'} onClick={()=>setPage('studio')}><Clapperboard size={17}/> Studio Produksi</button>
       <button className={page==='projects'?'nav active':'nav'} onClick={()=>setPage('projects')}><FolderOpen size={17}/> Proyek Saya <span className="count">{projects.length}</span></button>
       <button className={page==='completed'?'nav active':'nav'} onClick={()=>setPage('completed')}><CheckCircle2 size={17}/> Short Jadi <span className="count">{completedProjects.length}</span></button>
+      {session.user.app_metadata?.role === 'admin' && <button className={page==='library'?'nav active':'nav'} onClick={()=>{setPage('library');loadLibrary()}}><Video size={17}/> Koleksi Video <span className="count">{libraryVideos.length}</span></button>}
       <div className="side-bottom"><div className="profile"><div className="avatar">{session.user.email?.[0]?.toUpperCase()}</div><div className="profile-text"><b>{session.user.email}</b><span>{session.user.app_metadata?.role === 'admin' ? 'Administrator' : 'Creator'}</span></div></div><button className="nav muted-nav" onClick={signOut}><LogOut size={16}/> Keluar</button></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div><span className="eyebrow">KUBANG KATA / WORKSPACE</span><h2>{page==='projects'?'Proyek Saya':page==='completed'?'Short Jadi':'Studio Produksi'}</h2>{session.user.app_metadata?.role === 'admin' && <span className="small muted">{driveStatus.loading ? 'Memeriksa Google Drive…' : driveStatus.connected ? 'Google Drive: ' + driveStatus.email : 'Google Drive belum terhubung'}</span>}</div><div style={{display:'flex',gap:10,alignItems:'center'}}>{session.user.app_metadata?.role === 'admin' && <>{driveStatus.connected && <button className="secondary" onClick={migrateGoogleDriveAssets} disabled={driveMigrating}>{driveMigrating?<LoaderCircle className="spin" size={15}/>:<Upload size={15}/>} {driveMigrating?'Memindahkan aset…':'Pindahkan aset lama'}</button>}<button className="secondary" onClick={connectGoogleDrive} disabled={driveBusy}>{driveBusy?<LoaderCircle className="spin" size={15}/>:<FolderOpen size={15}/>} {driveStatus.connected?'Hubungkan ulang Drive':'Hubungkan Google Drive'}</button></>}<button className="primary" onClick={startNew}><Plus size={17}/> Proyek baru</button></div></header>
-      {page==='projects' ? <section className="projects-page"><div className="section-head"><div><h3>Semua storyboard</h3><p className="muted">Draft yang tersimpan di ruang kerja Anda.</p></div><span className="pill">{projects.length} PROYEK</span></div>{projects.length===0 ? <div className="empty"><Layers3 size={28}/><h3>Belum ada proyek</h3><p>Storyboard yang disimpan akan muncul di sini.</p><button className="primary" onClick={startNew}>Mulai proyek pertama</button></div> : <div className="project-grid">{projects.map(p=><article className="project-card" key={p.id}><div className="project-cover"><Film size={25}/><span>{p.duration_seconds} DETIK</span></div><div className="project-info"><span className="eyebrow">{p.category} · {new Date(p.updated_at).toLocaleDateString('id-ID')}</span><h3>{p.title}</h3><p>{p.quote}</p><div className="card-actions"><button className="text-btn" onClick={()=>openProject(p)}>Buka proyek <ArrowRight size={14}/></button><button className="icon-btn danger" title="Hapus" onClick={()=>deleteProject(p.id)}><X size={16}/></button></div></div></article>)}</div>}</section> : page==='completed' ? <section className="projects-page"><div className="section-head"><div><h3>Short yang berhasil dibuat</h3><p className="muted">Hasil video yang sudah tersimpan di Google Drive.</p></div><span className="pill">{completedProjects.length} SHORT</span></div>{completedProjects.length===0 ? <div className="empty"><CheckCircle2 size={28}/><h3>Belum ada Short jadi</h3><p>Short akan muncul setelah berhasil dirender dan disimpan ke Google Drive.</p><button className="primary" onClick={()=>setPage('studio')}>Buat Short pertama</button></div> : <div className="project-grid">{completedProjects.map(p=>{const asset=p.completed_asset || {};const url=asset.web_view_link || 'https://drive.google.com/file/d/'+asset.drive_file_id+'/view';return <article className="project-card" key={p.id}><div className="project-cover"><CheckCircle2 size={25}/><span>{p.duration_seconds} DETIK</span></div><div className="project-info"><span className="eyebrow">{p.category} · {new Date(asset.completed_at || p.updated_at).toLocaleDateString('id-ID')}</span><h3>{p.title}</h3><p>{p.quote}</p><div className="card-actions"><a className="text-btn" href={url} target="_blank" rel="noreferrer">Buka video di Drive <ArrowRight size={14}/></a><button className="text-btn" onClick={()=>openProject(p)}>Edit proyek</button></div><small className="muted">{asset.name || 'Video selesai'} · {asset.size_bytes ? (asset.size_bytes/1048576).toFixed(1)+' MB' : ''}</small></div></article>})}</div>}</section> :
+      <header className="topbar"><div><span className="eyebrow">KUBANG KATA / WORKSPACE</span><h2>{page==='projects'?'Proyek Saya':page==='completed'?'Short Jadi':page==='library'?'Koleksi Video':'Studio Produksi'}</h2>{session.user.app_metadata?.role === 'admin' && <span className="small muted">{driveStatus.loading ? 'Memeriksa Google Drive…' : driveStatus.connected ? 'Google Drive: ' + driveStatus.email : 'Google Drive belum terhubung'}</span>}</div><div style={{display:'flex',gap:10,alignItems:'center'}}>{session.user.app_metadata?.role === 'admin' && <>{driveStatus.connected && <button className="secondary" onClick={migrateGoogleDriveAssets} disabled={driveMigrating}>{driveMigrating?<LoaderCircle className="spin" size={15}/>:<Upload size={15}/>} {driveMigrating?'Memindahkan aset…':'Pindahkan aset lama'}</button>}<button className="secondary" onClick={connectGoogleDrive} disabled={driveBusy}>{driveBusy?<LoaderCircle className="spin" size={15}/>:<FolderOpen size={15}/>} {driveStatus.connected?'Hubungkan ulang Drive':'Hubungkan Google Drive'}</button></>}<button className="primary" onClick={startNew}><Plus size={17}/> Proyek baru</button></div></header>
+
+      {page==='library' ? <section className="projects-page library-page">
+        <div className="section-head"><div><h3>Perpustakaan video latar</h3><p className="muted">Video tersimpan di Google Drive · pencarian otomatis dari Pexels.</p></div><span className="pill">{libraryVideos.length} VIDEO</span></div>
+        <div className="panel library-tools"><h3>Tambah video sendiri</h3><div className="library-form">
+          <input value={libraryTitle} onChange={e=>setLibraryTitle(e.target.value)} placeholder="Judul video (opsional)"/>
+          <select value={libraryCategory} onChange={e=>setLibraryCategory(e.target.value)}><option>Kehidupan</option><option>Perjuangan</option><option>Renungan</option><option>Motivasi</option><option>Alam</option><option>Cinta</option><option>Persahabatan</option><option>Lainnya</option></select>
+          <input value={libraryTags} onChange={e=>setLibraryTags(e.target.value)} placeholder="Tag, pisahkan dengan koma"/>
+          <label className="upload-button"><Upload size={14}/> Upload video ke koleksi<input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={libraryBusy} onChange={e=>{uploadLibraryVideo(e.target.files?.[0]);e.target.value=''}}/></label>
+        </div><p className="small muted">Format MP4, WebM, MOV · maksimal 100 MB per video.</p></div>
+        <div className="panel library-tools"><h3>Cari video tambahan otomatis</h3><div className="library-search">
+          <input value={libraryQuery} onChange={e=>setLibraryQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&searchLibrarySource()} placeholder="Contoh: jalan sepi saat matahari terbit"/>
+          <button className="primary" onClick={searchLibrarySource} disabled={libraryBusy || !libraryQuery.trim()}>{libraryBusy?<LoaderCircle className="spin" size={16}/>:<Search size={16}/>} Cari di Pexels</button>
+        </div><p className="small muted">Pilih hasil pencarian untuk langsung diunduh ke Google Drive dan disimpan dalam koleksi. <a href="https://www.pexels.com" target="_blank" rel="noreferrer">Video disediakan oleh Pexels</a>.</p>
+        {libraryResults.length>0 && <div className="library-grid">{libraryResults.map(video=><article className="library-card" key={video.source_video_id}><img src={video.thumbnail_url} alt="Pratinjau video"/><div><b>{video.title}</b><small>{video.duration_seconds || 0} detik · {video.width}×{video.height}</small><small>Oleh {video.source_author}</small><button className="secondary" disabled={libraryBusy} onClick={()=>importLibraryVideo(video)}>Masukkan ke koleksi</button></div></article>)}</div>}
+        </div>
+        <div className="section-head"><div><h3>Video tersimpan</h3><p className="muted">Koleksi pribadi dan video yang diimpor dari Pexels.</p></div><button className="secondary" onClick={loadLibrary} disabled={libraryBusy}><ArrowRight size={14}/> Muat ulang</button></div>
+        {libraryVideos.length===0 ? <div className="empty"><Video size={28}/><h3>Koleksi masih kosong</h3><p>Upload video sendiri atau cari video tambahan dari Pexels.</p></div> : <div className="library-grid">{libraryVideos.map(video=><article className="library-card saved" key={video.id}>{video.thumbnail_url ? <img src={video.thumbnail_url} alt="Thumbnail video"/> : <div className="library-placeholder"><Video size={25}/></div>}<div><b>{video.title}</b><small>{video.category} · {video.duration_seconds || '—'} detik</small><small>{video.source==='pexels'?'Pexels · '+(video.source_author||''): 'Upload sendiri'} · dipakai {video.used_count}×</small><small>{(video.tags||[]).join(' · ')}</small>{video.drive_web_view_link && <a href={video.drive_web_view_link} target="_blank" rel="noreferrer">Buka di Google Drive</a>}</div></article>)}</div>}
+      </section> : page==='projects' ? <section className="projects-page"><div className="section-head"><div><h3>Semua storyboard</h3><p className="muted">Draft yang tersimpan di ruang kerja Anda.</p></div><span className="pill">{projects.length} PROYEK</span></div>{projects.length===0 ? <div className="empty"><Layers3 size={28}/><h3>Belum ada proyek</h3><p>Storyboard yang disimpan akan muncul di sini.</p><button className="primary" onClick={startNew}>Mulai proyek pertama</button></div> : <div className="project-grid">{projects.map(p=><article className="project-card" key={p.id}><div className="project-cover"><Film size={25}/><span>{p.duration_seconds} DETIK</span></div><div className="project-info"><span className="eyebrow">{p.category} · {new Date(p.updated_at).toLocaleDateString('id-ID')}</span><h3>{p.title}</h3><p>{p.quote}</p><div className="card-actions"><button className="text-btn" onClick={()=>openProject(p)}>Buka proyek <ArrowRight size={14}/></button><button className="icon-btn danger" title="Hapus" onClick={()=>deleteProject(p.id)}><X size={16}/></button></div></div></article>)}</div>}</section> : page==='completed' ? <section className="projects-page"><div className="section-head"><div><h3>Short yang berhasil dibuat</h3><p className="muted">Hasil video yang sudah tersimpan di Google Drive.</p></div><span className="pill">{completedProjects.length} SHORT</span></div>{completedProjects.length===0 ? <div className="empty"><CheckCircle2 size={28}/><h3>Belum ada Short jadi</h3><p>Short akan muncul setelah berhasil dirender dan disimpan ke Google Drive.</p><button className="primary" onClick={()=>setPage('studio')}>Buat Short pertama</button></div> : <div className="project-grid">{completedProjects.map(p=>{const asset=p.completed_asset || {};const url=asset.web_view_link || 'https://drive.google.com/file/d/'+asset.drive_file_id+'/view';return <article className="project-card" key={p.id}><div className="project-cover"><CheckCircle2 size={25}/><span>{p.duration_seconds} DETIK</span></div><div className="project-info"><span className="eyebrow">{p.category} · {new Date(asset.completed_at || p.updated_at).toLocaleDateString('id-ID')}</span><h3>{p.title}</h3><p>{p.quote}</p><div className="card-actions"><a className="text-btn" href={url} target="_blank" rel="noreferrer">Buka video di Drive <ArrowRight size={14}/></a><button className="text-btn" onClick={()=>openProject(p)}>Edit proyek</button></div><small className="muted">{asset.name || 'Video selesai'} · {asset.size_bytes ? (asset.size_bytes/1048576).toFixed(1)+' MB' : ''}</small></div></article>})}</div>}</section> :
       <div className="workspace">
         <section className="editor-column">
           <div className="panel input-panel"><div className="panel-head"><div className="step">01</div><div><h3>Masukkan kata bijak</h3><p>Mulai dari satu kalimat yang ingin disampaikan.</p></div><MessageSquareQuote className="panel-icon"/></div>
