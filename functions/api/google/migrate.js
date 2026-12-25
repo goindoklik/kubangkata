@@ -1,6 +1,7 @@
 import { json, requireAdmin, supabaseAdminFetch, decryptToken } from "../../_lib/google.js"
 
 const BUCKET = "kubang-kata-assets"
+const getSupabaseUrl = env => (env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").replace(/\\/$/, "")
 const FOLDER_MIME = "application/vnd.google-apps.folder"
 
 async function driveRequest(url, token, options = {}) {
@@ -35,7 +36,7 @@ async function refreshGoogleToken(env, row) {
   return data.access_token
 }
 async function listStorage(env, prefix) {
-  const response = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/list/" + BUCKET, {
+  const response = await fetch(getSupabaseUrl(env) + "/storage/v1/object/list/" + BUCKET, {
     method: "POST",
     headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY, "content-type": "application/json" },
     body: JSON.stringify({ prefix, limit: 100, offset: 0, sortBy: { column: "name", order: "asc" } })
