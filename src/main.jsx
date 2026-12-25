@@ -104,6 +104,7 @@ function buildStoryboard(quote, category = 'Renungan', duration = 25) {
       screenText: (textBeats[i] || (i === 3 ? clean : '')).trim(),
       visual: theme.shots[shotIndex],
       prompt: 'Create a vertical 9:16 cinematic live-action background video for an Indonesian wisdom quote about ' + theme.name + '. Scene ' + (i + 1) + ' of ' + sceneCount + '. Visual action: ' + theme.shots[shotIndex] + ' Mood: ' + theme.moods[shotIndex] + '. The image must directly illustrate this part of the quote: "' + (textBeats[i] || clean) + '". Indonesian everyday-life atmosphere, believable details, natural behavior, premium film lighting, realistic textures, subtle film grain, shallow depth of field. ' + seed.movement + ' No text, no subtitles, no letters, no logos, no watermark. Keep visual continuity with the other scenes.',
+      }
     }),
     musicPrompt: 'Original instrumental background for an Indonesian wisdom quote about: ' + clean + '. Mood: ' + theme.moods[1] + '. Build a subtle emotional rise from restrained piano or warm ambient texture into a memorable but understated climax near the final line. No vocals, no lyrics, no recognizable melody, clean mix, 25 seconds, seamless gentle ending.',
     category,
