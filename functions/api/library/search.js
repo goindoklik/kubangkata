@@ -17,7 +17,7 @@ export async function onRequestGet({ request, env }) {
       const files = (video.video_files || []).filter(file => file.file_type === "video/mp4")
       const selected = files.sort((a,b) => {
         const ap = a.height >= a.width ? 0 : 1, bp = b.height >= b.width ? 0 : 1
-        return ap - bp || Math.abs((b.height || 0) - 1920) - Math.abs((a.height || 0) - 1920)
+        return ap - bp || Math.abs((a.height || 0) - 1920) - Math.abs((b.height || 0) - 1920)
       })[0]
       return {
         source_video_id: String(video.id), source_url: video.url, source_author: video.user?.name || "",
