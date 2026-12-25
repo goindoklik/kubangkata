@@ -289,6 +289,8 @@ function App() {
       const matches = matchLibraryVideos(generated.scenes, data.videos || [])
       setLibraryVideos(data.videos || [])
       setProductionAssets(current => ({ ...current, scenes: { ...current.scenes, ...matches } }))
+      const usedIds = Object.values(matches).map(asset => asset.library_id).filter(Boolean)
+      if (usedIds.length) await fetch('/api/library/use', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ ids: usedIds }) })
       const count = Object.keys(matches).length
       if (count) notify(count + ' video latar dipilih otomatis dari Koleksi Video.')
       else if ((data.videos || []).length) notify('Belum ada video yang cocok. Lengkapi tag dan deskripsi koleksi.')
