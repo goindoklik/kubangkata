@@ -460,15 +460,29 @@ function App() {
       stream.getTracks().forEach(track => track.stop())
       const outputBlob = new Blob(chunks, { type: mime })
       if (!outputBlob.size) throw new Error('Hasil rekaman kosong. Coba ulangi proses.')
+      setRenderProgress('Menyimpan Short Jadi ke Google Drive…')
+      const baseName = (title || 'kubang-kata').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'kubang-kata'
+      const extension = nativeMp4 ? 'mp4' : 'webm'
+      const outputFile = new File([outputBlob], baseName + '.' + extension, { type: mime })
+      const uploadForm = new FormData()
+      uploadForm.append('file', outputFile)
+      uploadForm.append('project_id', active)
+      uploadForm.append('title', title || baseName)
+      const uploadResponse = await fetch('/api/google/upload-short', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token }, body: uploadForm })
+      const uploadData = await uploadResponse.json()
+      if (!uploadResponse.ok) throw new Error(uploadData.error || 'Short selesai dirender tetapi gagal disimpan ke Google Drive.')
+      const completedAsset = { drive_file_id: uploadData.file.id, name: uploadData.file.name, mime_type: uploadData.file.mimeType, size_bytes: uploadData.file.size, web_view_link: uploadData.file.webViewLink, completed_at: new Date().toISOString(), google_email: uploadData.google_email }
+      const { error: completedError } = await supabase.from('short_projects').update({ completed_asset: completedAsset, status: 'completed', updated_at: new Date().toISOString() }).eq('id', active)
+      if (completedError) throw new Error('Video sudah masuk Google Drive, tetapi status Short Jadi gagal disimpan: ' + completedError.message)
+      await loadProjects()
       const url = URL.createObjectURL(outputBlob)
       const link = document.createElement('a')
-      const baseName = (title || 'kubang-kata').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
       link.href = url
-      link.download = baseName + (nativeMp4 ? '.mp4' : '.webm')
+      link.download = outputFile.name
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 60000)
       setRenderProgress('')
-      notify(nativeMp4 ? 'MP4 berhasil dibuat dan diunduh tanpa mesin konversi tambahan.' : 'Browser belum mendukung rekaman MP4 langsung. Video diunduh sebagai WebM agar tidak gagal.')
+      notify('Short berhasil dibuat dan tersimpan di menu Short Jadi.')
     } catch (error) {
       const detail = error?.message || error?.name || (typeof error === 'string' ? error : JSON.stringify(error)) || 'Kesalahan tidak diketahui'
       setRenderError('Gagal pada tahap: ' + renderStage + '. Detail: ' + detail + '. Periksa Console browser jika detail ini belum menjelaskan penyebabnya.')
