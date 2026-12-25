@@ -1,4 +1,4 @@
-import { json, requireAdmin } from "../../_lib/google.js"
+import { json, requireAdmin, supabaseAdminFetch } from "../../_lib/google.js"
 
 export async function onRequestGet({ request, env }) {
   try {
@@ -13,7 +13,10 @@ export async function onRequestGet({ request, env }) {
     const response = await fetch(search, { headers: { authorization: env.PEXELS_API_KEY } })
     const data = await response.json()
     if (!response.ok) return json({ error: "Pencarian Pexels gagal: " + (data.error || response.status) }, response.status)
-    const videos = (data.videos || []).map(video => {
+    const sourceIds = (data.videos || []).map(video => String(video.id))
+    const existingResponse = sourceIds.length ? await supabaseAdminFetch(env, "video_library?select=source_video_id&source_video_id=in.(" + sourceIds.join(",") + ")") : null
+    const existing = new Set(existingResponse?.ok ? (await existingResponse.json()).map(row => row.source_video_id) : [])
+    const videos = (data.videos || []).filter(video => !existing.has(String(video.id))).map(video => {
       const files = (video.video_files || []).filter(file => file.file_type === "video/mp4")
       const selected = files.sort((a,b) => {
         const ap = a.height >= a.width ? 0 : 1, bp = b.height >= b.width ? 0 : 1
