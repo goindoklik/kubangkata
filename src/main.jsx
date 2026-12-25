@@ -8,6 +8,7 @@ import {
   Upload, Video, Music2, Trash2, FileAudio, FileVideo
 } from 'lucide-react'
 import './style.css'
+import { matchLibraryVideos } from './libraryMatch.js'
 
 const FLOW_MODEL_SUFFIX = 'Model: Omni 1.2 Flash. Resolusi: 360p. Durasi: 10 detik.'
 const ensureFlowModel = prompt => {
@@ -276,11 +277,22 @@ function App() {
     setActive(null); setQuote(''); setCategory('Renungan'); setDuration(25)
     setStory(null); setTitle('Proyek Shorts Baru'); setProductionAssets({ scenes: {}, music: null }); setPage('studio')
   }
-  function generate() {
+  async function generate() {
     if (!quote.trim()) return
     const generated = buildStoryboard(quote, category, duration)
     setStory(generated)
     setTitle(quote.trim().split(/[.!?]/)[0].slice(0, 58) || 'Proyek Shorts Baru')
+    try {
+      const response = await fetch('/api/library', { headers: { authorization: 'Bearer ' + session.access_token } })
+      if (!response.ok) return
+      const data = await response.json()
+      const matches = matchLibraryVideos(generated.scenes, data.videos || [])
+      setLibraryVideos(data.videos || [])
+      setProductionAssets(current => ({ ...current, scenes: { ...current.scenes, ...matches } }))
+      const count = Object.keys(matches).length
+      if (count) notify(count + ' video latar dipilih otomatis dari Koleksi Video.')
+      else if ((data.videos || []).length) notify('Belum ada video yang cocok. Lengkapi tag dan deskripsi koleksi.')
+    } catch {}
   }
   function updateScene(index, key, value) {
     setStory(current => ({ ...current, scenes: current.scenes.map((scene, i) => i === index ? { ...scene, [key]: value } : scene) }))
@@ -288,7 +300,7 @@ function App() {
   async function saveProject() {
     if (!session?.user || !story) return
     setSaving(true)
-    const payload = { user_id: session.user.id, title, quote, category, duration_seconds: duration, hook: story.hook, closing: story.closing, scenes: story.scenes.map(scene => ({ ...scene, prompt: ensureFlowModel(scene.prompt) })), music_prompt: story.musicPrompt, production_assets: { scenes: Object.fromEntries(Object.entries(productionAssets.scenes || {}).map(([k,v])=>[k,{path:v.path,name:v.name}])), music: productionAssets.music ? {path:productionAssets.music.path,name:productionAssets.music.name} : null }, status: 'draft', updated_at: new Date().toISOString() }
+    const payload = { user_id: session.user.id, title, quote, category, duration_seconds: duration, hook: story.hook, closing: story.closing, scenes: story.scenes.map(scene => ({ ...scene, prompt: ensureFlowModel(scene.prompt) })), music_prompt: story.musicPrompt, production_assets: { scenes: Object.fromEntries(Object.entries(productionAssets.scenes || {}).map(([k,v])=>[k,{path:v.path || null,name:v.name,drive_file_id:v.drive_file_id || null,thumbnail_url:v.thumbnail_url || null,source:v.source || null}])), music: productionAssets.music ? {path:productionAssets.music.path,name:productionAssets.music.name} : null }, status: 'draft', updated_at: new Date().toISOString() }
     const result = active
       ? await supabase.from('short_projects').update(payload).eq('id', active).select().single()
       : await supabase.from('short_projects').insert(payload).select().single()
@@ -302,8 +314,10 @@ function App() {
     const saved = p.production_assets || { scenes: {}, music: null }
     const hydrated = { scenes: {}, music: null }
     for (const [key, asset] of Object.entries(saved.scenes || {})) {
-      const { data } = await supabase.storage.from('kubang-kata-assets').createSignedUrl(asset.path, 3600)
-      hydrated.scenes[key] = { ...asset, url: data?.signedUrl || '' }
+      if (asset.path) {
+        const { data } = await supabase.storage.from('kubang-kata-assets').createSignedUrl(asset.path, 3600)
+        hydrated.scenes[key] = { ...asset, url: data?.signedUrl || '' }
+      } else if (asset.drive_file_id) hydrated.scenes[key] = { ...asset, url: 'drive:' + asset.drive_file_id }
     }
     if (saved.music?.path) {
       const { data } = await supabase.storage.from('kubang-kata-assets').createSignedUrl(saved.music.path, 3600)
@@ -335,7 +349,7 @@ function App() {
       ? { ...productionAssets, scenes: { ...productionAssets.scenes, [sceneId]: asset } }
       : { ...productionAssets, music: asset }
     setProductionAssets(next)
-    const dbAssets = { scenes: Object.fromEntries(Object.entries(next.scenes).map(([k,v])=>[k,{path:v.path,name:v.name}])), music: next.music ? {path:next.music.path,name:next.music.name} : null }
+    const dbAssets = { scenes: Object.fromEntries(Object.entries(next.scenes).map(([k,v])=>[k,{path:v.path || null,name:v.name,drive_file_id:v.drive_file_id || null,thumbnail_url:v.thumbnail_url || null,source:v.source || null}])), music: next.music ? {path:next.music.path,name:next.music.name} : null }
     const { error: saveError } = await supabase.from('short_projects').update({ production_assets: dbAssets, updated_at: new Date().toISOString() }).eq('id', active)
     setUploadingAsset('')
     if (saveError) notify('Aset terunggah, tetapi metadata gagal disimpan: ' + saveError.message)
@@ -368,6 +382,7 @@ function App() {
         hook: story.hook, closing: story.closing,
         scenes: story.scenes.map(scene => ({ ...scene, prompt: ensureFlowModel(scene.prompt) })),
         music_prompt: story.musicPrompt,
+        production_assets: { scenes: Object.fromEntries(Object.entries(productionAssets.scenes || {}).map(([k,v])=>[k,{path:v.path || null,name:v.name,drive_file_id:v.drive_file_id || null,thumbnail_url:v.thumbnail_url || null,source:v.source || null}])), music: productionAssets.music ? {path:productionAssets.music.path,name:productionAssets.music.name} : null },
         updated_at: new Date().toISOString()
       }).eq('id', active)
       if (syncError) throw new Error('Gagal menyamakan LIVE OVERVIEW dengan data render: ' + syncError.message)
