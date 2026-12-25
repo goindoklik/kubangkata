@@ -350,187 +350,41 @@ function App() {
   }
   async function renderShort() {
     setRenderError('')
-    if (!story?.scenes?.length) return
-    const clips = story.scenes.map(scene => productionAssets.scenes?.[scene.id])
-    if (clips.some(asset => !asset?.url) || !productionAssets.music?.url) {
-      return notify('Lengkapi ' + story.scenes.length + ' video adegan dan 1 musik terlebih dahulu.')
-    }
-    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
-      return setRenderError('Browser ini belum mendukung perekaman video. Gunakan Google Chrome versi terbaru di komputer.')
-    }
+    setRenderProgress('Mengirim pekerjaan render ke GitHub Actions…')
+    if (!active || !story?.scenes?.length) return
     setRendering(true)
-    let audioContext
-    let music
-    let renderStage = 'Menyiapkan render'
     try {
-      renderStage = 'Menyiapkan kanvas dan perekam video'
-      setRenderProgress('Menyiapkan kanvas video 9:16…')
-      const canvas = document.createElement('canvas')
-      canvas.width = 1080; canvas.height = 1920
-      const ctx = canvas.getContext('2d')
-      // Load and decode every source clip BEFORE starting the recorder timer.
-      // Otherwise slow network loading can consume the whole 20–30 second
-      // recording window and leave an audio-only file.
-      const preparedVideos = []
-      for (let i = 0; i < story.scenes.length; i++) {
-        setRenderProgress('Memuat video adegan ' + (i + 1) + ' dari ' + story.scenes.length + '…')
-        const video = document.createElement('video')
-        video.crossOrigin = 'anonymous'
-        video.muted = true
-        video.playsInline = true
-        video.preload = 'auto'
-        video.src = clips[i].url
-        await new Promise((resolve, reject) => {
-          let hasMetadata = false
-          let hasFrame = false
-          const finish = () => { if (hasMetadata && hasFrame) resolve() }
-          const onMetadata = () => { hasMetadata = true; finish() }
-          const onFrame = () => { hasFrame = true; finish() }
-          const onError = () => reject(new Error('Video adegan ' + (i + 1) + ' gagal dibaca. Pastikan file dapat diputar dan memiliki metadata video.'))
-          video.addEventListener('loadedmetadata', onMetadata, { once: true })
-          video.addEventListener('loadeddata', onFrame, { once: true })
-          video.addEventListener('error', onError, { once: true })
-          video.load()
-        })
-        if (!Number.isFinite(video.duration) || !video.videoWidth || !video.videoHeight) throw new Error('Metadata video adegan ' + (i + 1) + ' tidak lengkap atau tidak dapat dibaca.')
-        preparedVideos.push(video)
-      }
-      const videoStream = canvas.captureStream(30)
-      audioContext = new (window.AudioContext || window.webkitAudioContext)()
-      const destination = audioContext.createMediaStreamDestination()
-      music = new Audio()
-      music.crossOrigin = 'anonymous'
-      music.src = productionAssets.music.url
-      music.loop = true
-      const musicSource = audioContext.createMediaElementSource(music)
-      const gain = audioContext.createGain()
-      gain.gain.value = 0.82
-      musicSource.connect(gain); gain.connect(destination)
-      await audioContext.resume()
-      const stream = new MediaStream([...videoStream.getVideoTracks(), ...destination.stream.getAudioTracks()])
-      // Prefer native MP4 recording when the browser supports it. This avoids
-      // loading FFmpeg/WASM (and its SIMD requirements) entirely.
-      const mp4Mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4'].find(type => MediaRecorder.isTypeSupported(type))
-      const webmMime = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(type => MediaRecorder.isTypeSupported(type))
-      const mime = mp4Mime || webmMime
-      if (!mime) throw new Error('Browser ini tidak mendukung perekaman MP4 atau WebM.')
-      const nativeMp4 = mime.startsWith('video/mp4')
-      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 })
-      const chunks = []
-      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
-      const stopped = new Promise((resolve, reject) => { recorder.onstop = resolve; recorder.onerror = () => reject(new Error('Perekaman video gagal.')) })
-      recorder.start(1000)
-      // Hard cap the actual recording length to the selected project duration.
-      // The music file may be longer; it must never extend the exported video.
-      const recordingStartedAt = performance.now()
-      const hardStopTimer = window.setTimeout(() => {
-        if (recorder.state !== 'inactive') recorder.stop()
-      }, Math.max(1, Number(duration)) * 1000)
-      renderStage = 'Memutar musik latar'
-      await music.play()
-      const segmentSeconds = Number(duration) / story.scenes.length
-      for (let i = 0; i < story.scenes.length; i++) {
-        setRenderProgress('Menyusun adegan ' + (i + 1) + ' dari ' + story.scenes.length + '…')
-        renderStage = 'Memutar video adegan ' + (i + 1)
-        const scene = story.scenes[i]
-        const video = preparedVideos[i]
-        if (!video || video.readyState < HTMLMediaElement.HAVE_METADATA) throw new Error('Metadata video adegan ' + (i + 1) + ' belum siap.')
-        if (video.currentTime !== 0) {
-          await new Promise((resolve, reject) => {
-            const onSeeked = () => resolve()
-            const onError = () => reject(new Error('Gagal mengatur posisi awal video adegan ' + (i + 1) + '.'))
-            video.addEventListener('seeked', onSeeked, { once: true })
-            video.addEventListener('error', onError, { once: true })
-            video.currentTime = 0
-          })
+      const response = await fetch('/api/render/start', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' },
+        body: JSON.stringify({ project_id: active })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Tidak dapat memulai render server.')
+      setRenderProgress('Render masuk antrean GitHub Actions. Browser boleh ditutup; proses tetap berjalan di server.')
+      notify('Render server dimulai. Hasil akan masuk ke menu Short Jadi.')
+      for (let attempt = 0; attempt < 900; attempt++) {
+        await new Promise(resolve => window.setTimeout(resolve, 3000))
+        const { data: project, error } = await supabase.from('short_projects').select('render_job,completed_asset').eq('id', active).single()
+        if (error) throw new Error('Tidak dapat membaca status render: ' + error.message)
+        const job = project?.render_job || {}
+        setRenderProgress(job.message || 'GitHub Actions sedang memproses video…')
+        if (job.status === 'completed' || project?.completed_asset?.drive_file_id) {
+          await loadProjects()
+          setRenderProgress('')
+          notify('Short berhasil dirender di server dan tersimpan di Google Drive.')
+          return
         }
-        const start = performance.now()
-        await video.play()
-        await new Promise((resolve, reject) => {
-          const draw = async () => {
-            try {
-              const elapsed = (performance.now() - start) / 1000
-              const totalElapsed = (performance.now() - recordingStartedAt) / 1000
-              if (totalElapsed >= Number(duration) || elapsed >= segmentSeconds) { video.pause(); resolve(); return }
-              if (video.ended || (video.duration && video.currentTime >= video.duration - 0.08)) {
-                video.currentTime = 0
-                await video.play()
-              }
-              const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight)
-              const w = video.videoWidth * scale, h = video.videoHeight * scale
-              ctx.fillStyle = '#080b09'; ctx.fillRect(0, 0, canvas.width, canvas.height)
-              ctx.drawImage(video, (canvas.width-w)/2, (canvas.height-h)/2, w, h)
-              const fade = Math.min(1, elapsed / 0.45, (segmentSeconds-elapsed) / 0.4)
-              ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fillRect(0,0,canvas.width,canvas.height)
-              const lines = (scene.screenText || '').trim().split(/\s+/)
-              const wrapped = []
-              let line = ''
-              ctx.font = '600 68px Arial'
-              for (const word of lines) {
-                const test = line ? line + ' ' + word : word
-                if (ctx.measureText(test).width > 900 && line) { wrapped.push(line); line = word } else line = test
-              }
-              if (line) wrapped.push(line)
-              const shown = wrapped.slice(0, 5)
-              const lineHeight = 92
-              const centerY = canvas.height * 0.53
-              ctx.globalAlpha = Math.max(0, fade)
-              ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-              ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 4
-              ctx.fillStyle = '#fff8e8'
-              shown.forEach((txt, n) => ctx.fillText(txt, canvas.width/2, centerY + (n-(shown.length-1)/2)*lineHeight, 940))
-              ctx.shadowBlur = 0; ctx.shadowOffsetY = 0
-              ctx.globalAlpha = 0.9; ctx.font = '500 25px Arial'; ctx.fillStyle = '#e4e8d8'
-              ctx.fillText('K U B A N G   K A T A', canvas.width/2, 130)
-              ctx.globalAlpha = 1
-              requestAnimationFrame(draw)
-            } catch (err) { reject(err) }
-          }
-          requestAnimationFrame(draw)
-        })
-        video.pause(); video.removeAttribute('src'); video.load()
+        if (job.status === 'failed') throw new Error(job.message || 'Render server gagal.')
       }
-      music.pause()
-      if (recorder.state !== 'inactive') recorder.stop()
-      window.clearTimeout(hardStopTimer)
-      await stopped
-      stream.getTracks().forEach(track => track.stop())
-      const outputBlob = new Blob(chunks, { type: mime })
-      if (!outputBlob.size) throw new Error('Hasil rekaman kosong. Coba ulangi proses.')
-      setRenderProgress('Menyimpan Short Jadi ke Google Drive…')
-      const baseName = (title || 'kubang-kata').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'kubang-kata'
-      const extension = nativeMp4 ? 'mp4' : 'webm'
-      const outputFile = new File([outputBlob], baseName + '.' + extension, { type: mime })
-      const uploadForm = new FormData()
-      uploadForm.append('file', outputFile)
-      uploadForm.append('project_id', active)
-      uploadForm.append('title', title || baseName)
-      const uploadResponse = await fetch('/api/google/upload-short', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token }, body: uploadForm })
-      const uploadData = await uploadResponse.json()
-      if (!uploadResponse.ok) throw new Error(uploadData.error || 'Short selesai dirender tetapi gagal disimpan ke Google Drive.')
-      const completedAsset = { drive_file_id: uploadData.file.id, name: uploadData.file.name, mime_type: uploadData.file.mimeType, size_bytes: uploadData.file.size, web_view_link: uploadData.file.webViewLink, completed_at: new Date().toISOString(), google_email: uploadData.google_email }
-      const { error: completedError } = await supabase.from('short_projects').update({ completed_asset: completedAsset, status: 'completed', updated_at: new Date().toISOString() }).eq('id', active)
-      if (completedError) throw new Error('Video sudah masuk Google Drive, tetapi status Short Jadi gagal disimpan: ' + completedError.message)
-      await loadProjects()
-      const url = URL.createObjectURL(outputBlob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = outputFile.name
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 60000)
-      setRenderProgress('')
-      notify('Short berhasil dibuat dan tersimpan di menu Short Jadi.')
+      throw new Error('Render masih berjalan lebih dari 45 menit. Periksa status GitHub Actions; proses server tidak dibatalkan.')
     } catch (error) {
-      const detail = error?.message || error?.name || (typeof error === 'string' ? error : JSON.stringify(error)) || 'Kesalahan tidak diketahui'
-      setRenderError('Gagal pada tahap: ' + renderStage + '. Detail: ' + detail + '. Periksa Console browser jika detail ini belum menjelaskan penyebabnya.')
+      setRenderError(error.message || 'Render server gagal.')
       setRenderProgress('')
     } finally {
-      music?.pause()
-      if (audioContext && audioContext.state !== 'closed') await audioContext.close()
       setRendering(false)
     }
   }
-
   async function deleteProject(id) {
     if (!window.confirm('Hapus proyek ini?')) return
     const { error } = await supabase.from('short_projects').delete().eq('id', id)
@@ -576,8 +430,8 @@ function App() {
               {productionAssets.music && <div className="asset-file"><FileAudio size={14}/><span>{productionAssets.music.name}</span><button className="asset-remove" onClick={()=>removeProductionAsset('music')} title="Hapus musik"><Trash2 size={14}/></button></div>}
               <label className="upload-button"><Upload size={14}/>{uploadingAsset==='music'?'Mengunggah…':productionAssets.music?'Ganti musik':'Pilih musik'}<input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/aac,audio/ogg,.mp3,.m4a,.wav" disabled={!active || !!uploadingAsset} onChange={e=>{uploadProductionAsset(e.target.files?.[0],'music');e.target.value=''}} /></label>
             </div>
-            <p className="asset-footnote">Setiap video latar Google Flow berdurasi sekitar 10 detik. Jumlah klip mengikuti durasi Shorts. Maksimal 100 MB per file. File disimpan secara privat di akun proyek ini. Render menyusun {story.scenes.length} klip sesuai durasi, menambahkan teks adegan, lalu menggabungkan musik menjadi MP4 vertikal.</p>
-            <div className="render-box"><button className="primary render-button" onClick={renderShort} disabled={rendering || !active || story.scenes.some(scene=>!productionAssets.scenes?.[scene.id]?.url) || !productionAssets.music?.url}>{rendering?<LoaderCircle className="spin" size={17}/>:<Film size={17}/>} {rendering?'Sedang membuat MP4…':'Buat & Unduh MP4'}</button><small>MP4 1080 × 1920 · 30 FPS · H.264 + AAC · durasi {duration} detik</small>{renderProgress && <div className="render-progress">{renderProgress}</div>}{renderError && <div className="render-error">{renderError}</div>}</div>
+            <p className="asset-footnote">Video dan musik disimpan privat di Supabase Storage. Saat tombol render ditekan, GitHub Actions mengunduh aset, menjalankan FFmpeg di runner server, menambahkan teks per adegan, lalu mengirim MP4 ke Google Drive. Proses tidak membebani komputer Mas.</p>
+            <div className="render-box"><button className="primary render-button" onClick={renderShort} disabled={rendering || !active || story.scenes.some(scene=>!productionAssets.scenes?.[scene.id]?.url) || !productionAssets.music?.url}>{rendering?<LoaderCircle className="spin" size={17}/>:<Film size={17}/>} {rendering?'Sedang membuat MP4…':'Buat & Unduh MP4'}</button><small>Render server GitHub Actions · FFmpeg · MP4 1080 × 1920 · 30 FPS · durasi {duration} detik</small>{renderProgress && <div className="render-progress">{renderProgress}</div>}{renderError && <div className="render-error">{renderError}</div>}</div>
           </div>
           <div className="panel music-panel"><div className="panel-head"><div className="step">05</div><div><h3>Arah musik</h3><p>Instruksi musik yang mengikuti emosi cerita.</p></div><AudioLines className="panel-icon"/></div><textarea className="prompt-text" value={story.musicPrompt} onChange={e=>setStory({...story,musicPrompt:e.target.value})}/><button className="copy-btn" onClick={()=>{navigator.clipboard.writeText(story.musicPrompt);notify('Arahan musik disalin.')}}><Copy size={13}/> Salin prompt musik</button></div>
           <div className="save-row"><button className="secondary" onClick={()=>downloadJSON(exportData)}><ArrowDownToLine size={16}/> Unduh storyboard JSON</button><button className="primary" onClick={saveProject} disabled={saving}>{saving?<LoaderCircle className="spin" size={16}/>:<Save size={16}/>} {active?'Simpan perubahan':'Simpan proyek'}</button></div>
