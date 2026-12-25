@@ -49,7 +49,7 @@ export async function onRequestPost({ request, env }) {
     const rootId = await findOrCreateFolder("Kubang Kata Studio", null, accessToken)
     const outputId = await findOrCreateFolder("Hasil MP4", rootId, accessToken)
     const safeTitle = title.replace(/[^a-z0-9\-_ ]/gi, "").trim().replace(/\s+/g, "-").slice(0, 90) || "kubang-kata-short"
-    const ext = file.type === "video/webm" ? "webm" : "mp4"
+    const ext = mimeType === "video/webm" ? "webm" : "mp4"
     const fileName = safeTitle + "-" + new Date().toISOString().replace(/[:.]/g, "-") + "." + ext
     const boundary = "kkstudio_" + crypto.randomUUID().replace(/-/g, "")
     const metadata = { name: fileName, mimeType, parents: [outputId] }
