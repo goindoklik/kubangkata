@@ -21,9 +21,10 @@ const sceneSeeds = [
 ]
 
 function buildStoryboard(quote, category = 'Renungan', duration = 25) {
-  const sceneCount = Number(duration) <= 25 ? 3 : 4
-  const activeSeeds = sceneSeeds.slice(0, sceneCount)
-  const shotIndexes = activeSeeds.map((_, i) => Math.round(i * 3 / Math.max(1, sceneCount - 1)))
+  // Google Flow clips are 10 seconds each: use the minimum whole clips needed.
+  const sceneCount = Math.max(1, Math.ceil(Number(duration) / 10))
+  const shotIndexes = Array.from({ length: sceneCount }, (_, i) => Math.round(i * 3 / Math.max(1, sceneCount - 1)))
+  const activeSeeds = shotIndexes.map(index => sceneSeeds[index])
   const clean = quote.trim().replace(/\s+/g, ' ')
   const words = clean.split(' ')
   const cut = Math.max(3, Math.ceil(words.length * 0.36))
@@ -84,9 +85,13 @@ function buildStoryboard(quote, category = 'Renungan', duration = 25) {
       'Tutup dengan satu gambar simbolis yang merangkum pesan "' + clean + '" dan meninggalkan kesan emosional.'
     ]
   }
-  const textBeats = sceneCount === 3
-    ? [hook, words.slice(cut, Math.ceil(words.length * .72)).join(' '), words.slice(Math.ceil(words.length * .72)).join(' ') || payoff]
-    : [hook, words.slice(cut, Math.ceil(words.length * .68)).join(' '), words.slice(Math.ceil(words.length * .68)).join(' '), payoff]
+  const middle = words.slice(cut, Math.ceil(words.length * .68)).join(' ')
+  const late = words.slice(Math.ceil(words.length * .68)).join(' ')
+  const textBeats = sceneCount === 2
+    ? [hook, payoff]
+    : sceneCount === 3
+      ? [hook, middle, late || payoff]
+      : [hook, middle, late, payoff]
   return {
     hook: hook.endsWith('…') ? hook : hook + '…',
     closing: payoff,
@@ -548,7 +553,7 @@ function App() {
               {productionAssets.music && <div className="asset-file"><FileAudio size={14}/><span>{productionAssets.music.name}</span><button className="asset-remove" onClick={()=>removeProductionAsset('music')} title="Hapus musik"><Trash2 size={14}/></button></div>}
               <label className="upload-button"><Upload size={14}/>{uploadingAsset==='music'?'Mengunggah…':productionAssets.music?'Ganti musik':'Pilih musik'}<input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/aac,audio/ogg,.mp3,.m4a,.wav" disabled={!active || !!uploadingAsset} onChange={e=>{uploadProductionAsset(e.target.files?.[0],'music');e.target.value=''}} /></label>
             </div>
-            <p className="asset-footnote">Maksimal 100 MB per file. File disimpan secara privat di akun proyek ini. Render menyusun {story.scenes.length} klip sesuai durasi, menambahkan teks adegan, lalu menggabungkan musik menjadi MP4 vertikal.</p>
+            <p className="asset-footnote">Setiap video latar Google Flow berdurasi sekitar 10 detik. Jumlah klip mengikuti durasi Shorts. Maksimal 100 MB per file. File disimpan secara privat di akun proyek ini. Render menyusun {story.scenes.length} klip sesuai durasi, menambahkan teks adegan, lalu menggabungkan musik menjadi MP4 vertikal.</p>
             <div className="render-box"><button className="primary render-button" onClick={renderShort} disabled={rendering || !active || story.scenes.some(scene=>!productionAssets.scenes?.[scene.id]?.url) || !productionAssets.music?.url}>{rendering?<LoaderCircle className="spin" size={17}/>:<Film size={17}/>} {rendering?'Sedang membuat MP4…':'Buat & Unduh MP4'}</button><small>MP4 1080 × 1920 · 30 FPS · H.264 + AAC · durasi {duration} detik</small>{renderProgress && <div className="render-progress">{renderProgress}</div>}{renderError && <div className="render-error">{renderError}</div>}</div>
           </div>
           <div className="panel music-panel"><div className="panel-head"><div className="step">05</div><div><h3>Arah musik</h3><p>Instruksi musik yang mengikuti emosi cerita.</p></div><AudioLines className="panel-icon"/></div><textarea className="prompt-text" value={story.musicPrompt} onChange={e=>setStory({...story,musicPrompt:e.target.value})}/><button className="copy-btn" onClick={()=>{navigator.clipboard.writeText(story.musicPrompt);notify('Arahan musik disalin.')}}><Copy size={13}/> Salin prompt musik</button></div>
