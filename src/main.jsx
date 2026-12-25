@@ -359,13 +359,15 @@ function App() {
   async function removeProductionAsset(kind, sceneId = '') {
     const asset = kind === 'scene' ? productionAssets.scenes[sceneId] : productionAssets.music
     if (!asset) return
-    const { error } = await supabase.storage.from('kubang-kata-assets').remove([asset.path])
-    if (error) return notify('Gagal menghapus aset: ' + error.message)
+    if (asset.path) {
+      const { error } = await supabase.storage.from('kubang-kata-assets').remove([asset.path])
+      if (error) return notify('Gagal menghapus aset: ' + error.message)
+    }
     const next = kind === 'scene'
       ? { ...productionAssets, scenes: Object.fromEntries(Object.entries(productionAssets.scenes).filter(([k])=>k !== sceneId)) }
       : { ...productionAssets, music: null }
     setProductionAssets(next)
-    const dbAssets = { scenes: Object.fromEntries(Object.entries(next.scenes).map(([k,v])=>[k,{path:v.path,name:v.name}])), music: next.music ? {path:next.music.path,name:next.music.name} : null }
+    const dbAssets = { scenes: Object.fromEntries(Object.entries(next.scenes).map(([k,v])=>[k,{path:v.path || null,name:v.name,drive_file_id:v.drive_file_id || null,thumbnail_url:v.thumbnail_url || null,source:v.source || null}])), music: next.music ? {path:next.music.path,name:next.music.name} : null }
     const { error: saveError } = await supabase.from('short_projects').update({ production_assets: dbAssets }).eq('id', active)
     if (saveError) notify(saveError.message); else notify('Aset dihapus.')
   }
