@@ -92,7 +92,7 @@ export async function onRequestPost({ request, env }) {
 
         const isAudio = (file.metadata?.mimetype || "").startsWith("audio/") || /^music-/i.test(file.name)
         const parentId = isAudio ? musicFolderId : videoFolderId
-        const download = await fetch(env.SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/" + BUCKET + "/" + sourcePath.split("/").map(encodeURIComponent).join("/"), {
+        const download = await fetch(getSupabaseUrl(env) + "/storage/v1/object/" + BUCKET + "/" + sourcePath.split("/").map(encodeURIComponent).join("/"), {
           headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY }
         })
         if (!download.ok) throw new Error("Gagal mengunduh aset Supabase: " + file.name)
