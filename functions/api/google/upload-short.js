@@ -31,7 +31,7 @@ export async function onRequestPost({ request, env }) {
     if (!projectId) return json({ error: "ID proyek wajib ada." }, 400)
     if (file.size > 100 * 1024 * 1024) return json({ error: "Ukuran video maksimal 100 MB." }, 413)
     if (!["video/mp4","video/webm"].includes(file.type)) return json({ error: "Hasil render harus MP4 atau WebM." }, 400)
-    const check = await supabaseAdminFetch(env, "short_projects?select=id& id=eq." + encodeURIComponent(projectId) + "&user_id=eq." + encodeURIComponent(user.id))
+    const check = await supabaseAdminFetch(env, "short_projects?select=id&id=eq." + encodeURIComponent(projectId) + "&user_id=eq." + encodeURIComponent(user.id))
     if (!check.ok || !(await check.json()).length) return json({ error: "Proyek tidak ditemukan atau bukan milik akun ini." }, 404)
     const connectionResponse = await supabaseAdminFetch(env, "google_drive_connections?select=google_email,encrypted_refresh_token,token_iv&id=eq.primary")
     if (!connectionResponse.ok) throw new Error("Tidak dapat membaca koneksi Google Drive.")
