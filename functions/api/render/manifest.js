@@ -45,8 +45,9 @@ export async function onRequestGet({ request, env }) {
     const manifestScenes = []
     for (const scene of scenes) {
       const asset = assets.scenes?.[scene.id]
-      if (!asset?.path) throw new Error("Video adegan " + scene.id + " belum tersedia.")
-      manifestScenes.push({ id: scene.id, text: scene.screenText || "", url: await signedAsset(env, asset.path) })
+      if (asset?.drive_file_id) manifestScenes.push({ id: scene.id, text: scene.screenText || "", drive_file_id: asset.drive_file_id })
+      else if (asset?.path) manifestScenes.push({ id: scene.id, text: scene.screenText || "", url: await signedAsset(env, asset.path) })
+      else throw new Error("Video adegan " + scene.id + " belum tersedia.")
     }
     if (!assets.music?.path) throw new Error("Musik latar belum tersedia.")
     const musicUrl = await signedAsset(env, assets.music.path)
