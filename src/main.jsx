@@ -11,7 +11,7 @@ import './style.css'
 
 const FLOW_MODEL_SUFFIX = 'Model: Omni 1.2 Flash. Resolusi: 360p. Durasi: 10 detik.'
 const ensureFlowModel = prompt => {
-  const clean = String(prompt || '').replace(/\s*Model:\s*Omni\s*1\.2\s*Flash\.?\s*Resolusi:\s*360p\.?\s*Durasi:\s*10\s*detik\.?/ig, '').trim()
+  const clean = String(prompt || '').replace(/\s*Model:\s*Omni\s*1\.2\s*Flash\.?\s*Resolusi:\s*360p\.?(?:\s*Durasi:\s*10\s*detik\.?)?/ig, '').trim()
   return clean ? clean + ' ' + FLOW_MODEL_SUFFIX : FLOW_MODEL_SUFFIX
 }
 
