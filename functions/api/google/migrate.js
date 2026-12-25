@@ -1,7 +1,7 @@
 import { json, requireAdmin, supabaseAdminFetch, decryptToken } from "../../_lib/google.js"
 
 const BUCKET = "kubang-kata-assets"
-const getSupabaseUrl = env => (env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").replace(/\\/$/, "")
+const getSupabaseUrl = env => { const value = env.SUPABASE_URL || env.VITE_SUPABASE_URL || ""; return value.endsWith("/") ? value.slice(0, -1) : value }
 const FOLDER_MIME = "application/vnd.google-apps.folder"
 
 async function driveRequest(url, token, options = {}) {
