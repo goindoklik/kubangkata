@@ -83,6 +83,9 @@ export async function onRequestPost({ request, env }) {
     const skipped = []
     for (const project of projectFolders) {
       const prefix = user.id + "/" + project.name
+      const projectRootId = await findOrCreateFolder("Proyek " + project.name, rootId, accessToken)
+      const projectVideoFolderId = await findOrCreateFolder("Video Latar", projectRootId, accessToken)
+      const projectMusicFolderId = await findOrCreateFolder("Musik", projectRootId, accessToken)
       const files = await listStorage(env, prefix)
       for (const file of files.filter(item => item.id || item.metadata)) {
         const sourcePath = prefix + "/" + file.name
@@ -91,7 +94,7 @@ export async function onRequestPost({ request, env }) {
         if (existingRows.length) { skipped.push(file.name); continue }
 
         const isAudio = (file.metadata?.mimetype || "").startsWith("audio/") || /^music-/i.test(file.name)
-        const parentId = isAudio ? musicFolderId : videoFolderId
+        const parentId = isAudio ? projectMusicFolderId : projectVideoFolderId
         const download = await fetch(getSupabaseUrl(env) + "/storage/v1/object/" + BUCKET + "/" + sourcePath.split("/").map(encodeURIComponent).join("/"), {
           headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY }
         })
