@@ -179,6 +179,7 @@ function App() {
   const [previewScene, setPreviewScene] = useState(0)
   const [driveStatus, setDriveStatus] = useState({ loading: true, connected: false, email: null })
   const [driveBusy, setDriveBusy] = useState(false)
+  const [driveMigrating, setDriveMigrating] = useState(false)
 
   useEffect(() => {
     if (!story?.scenes?.length) { setPreviewScene(0); return }
@@ -223,6 +224,21 @@ function App() {
     } catch (error) {
       notify(error.message)
       setDriveBusy(false)
+    }
+  }
+
+  async function migrateGoogleDriveAssets() {
+    if (!window.confirm('Salin semua video dan musik lama dari Supabase Storage ke Google Drive? File lama di Supabase tidak akan dihapus.')) return
+    setDriveMigrating(true)
+    try {
+      const response = await fetch('/api/google/migrate', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token } })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Migrasi aset gagal.')
+      notify(data.message + ' Berhasil: ' + (data.migrated?.length || 0) + ', dilewati: ' + (data.skipped?.length || 0) + '.')
+    } catch (error) {
+      notify(error.message)
+    } finally {
+      setDriveMigrating(false)
     }
   }
 
@@ -483,7 +499,7 @@ function App() {
       <div className="side-bottom"><div className="profile"><div className="avatar">{session.user.email?.[0]?.toUpperCase()}</div><div className="profile-text"><b>{session.user.email}</b><span>{session.user.app_metadata?.role === 'admin' ? 'Administrator' : 'Creator'}</span></div></div><button className="nav muted-nav" onClick={signOut}><LogOut size={16}/> Keluar</button></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div><span className="eyebrow">KUBANG KATA / WORKSPACE</span><h2>{page==='projects'?'Proyek Saya':'Studio Produksi'}</h2>{session.user.app_metadata?.role === 'admin' && <span className="small muted">{driveStatus.loading ? 'Memeriksa Google Drive…' : driveStatus.connected ? 'Google Drive: ' + driveStatus.email : 'Google Drive belum terhubung'}</span>}</div><div style={{display:'flex',gap:10,alignItems:'center'}}>{session.user.app_metadata?.role === 'admin' && <button className="secondary" onClick={connectGoogleDrive} disabled={driveBusy}>{driveBusy?<LoaderCircle className="spin" size={15}/>:<FolderOpen size={15}/>} {driveStatus.connected?'Hubungkan ulang Drive':'Hubungkan Google Drive'}</button>}<button className="primary" onClick={startNew}><Plus size={17}/> Proyek baru</button></div></header>
+      <header className="topbar"><div><span className="eyebrow">KUBANG KATA / WORKSPACE</span><h2>{page==='projects'?'Proyek Saya':'Studio Produksi'}</h2>{session.user.app_metadata?.role === 'admin' && <span className="small muted">{driveStatus.loading ? 'Memeriksa Google Drive…' : driveStatus.connected ? 'Google Drive: ' + driveStatus.email : 'Google Drive belum terhubung'}</span>}</div><div style={{display:'flex',gap:10,alignItems:'center'}}>{session.user.app_metadata?.role === 'admin' && <>{driveStatus.connected && <button className="secondary" onClick={migrateGoogleDriveAssets} disabled={driveMigrating}>{driveMigrating?<LoaderCircle className="spin" size={15}/>:<Upload size={15}/>} {driveMigrating?'Memindahkan aset…':'Pindahkan aset lama'}</button>}<button className="secondary" onClick={connectGoogleDrive} disabled={driveBusy}>{driveBusy?<LoaderCircle className="spin" size={15}/>:<FolderOpen size={15}/>} {driveStatus.connected?'Hubungkan ulang Drive':'Hubungkan Google Drive'}</button></>}<button className="primary" onClick={startNew}><Plus size={17}/> Proyek baru</button></div></header>
       {page==='projects' ? <section className="projects-page"><div className="section-head"><div><h3>Semua storyboard</h3><p className="muted">Draft yang tersimpan di ruang kerja Anda.</p></div><span className="pill">{projects.length} PROYEK</span></div>{projects.length===0 ? <div className="empty"><Layers3 size={28}/><h3>Belum ada proyek</h3><p>Storyboard yang disimpan akan muncul di sini.</p><button className="primary" onClick={startNew}>Mulai proyek pertama</button></div> : <div className="project-grid">{projects.map(p=><article className="project-card" key={p.id}><div className="project-cover"><Film size={25}/><span>{p.duration_seconds} DETIK</span></div><div className="project-info"><span className="eyebrow">{p.category} · {new Date(p.updated_at).toLocaleDateString('id-ID')}</span><h3>{p.title}</h3><p>{p.quote}</p><div className="card-actions"><button className="text-btn" onClick={()=>openProject(p)}>Buka proyek <ArrowRight size={14}/></button><button className="icon-btn danger" title="Hapus" onClick={()=>deleteProject(p.id)}><X size={16}/></button></div></div></article>)}</div>}</section> :
       <div className="workspace">
         <section className="editor-column">
