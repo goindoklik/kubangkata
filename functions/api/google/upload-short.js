@@ -51,16 +51,15 @@ export async function onRequestPost({ request, env }) {
     const safeTitle = title.replace(/[^a-z0-9\-_ ]/gi, "").trim().replace(/\s+/g, "-").slice(0, 90) || "kubang-kata-short"
     const ext = mimeType === "video/webm" ? "webm" : "mp4"
     const fileName = safeTitle + "-" + new Date().toISOString().replace(/[:.]/g, "-") + "." + ext
-    const boundary = "kkstudio_" + crypto.randomUUID().replace(/-/g, "")
-    const metadata = { name: fileName, mimeType, parents: [outputId] }
-    const body = new Blob([
-      "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) + "\r\n",
-      "--" + boundary + "\r\nContent-Type: " + mimeType + "\r\n\r\n",
-      file,
-      "\r\n--" + boundary + "--"
-    ])
-    const uploaded = await (await driveRequest("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,webViewLink", accessToken, {
-      method: "POST", headers: { "content-type": "multipart/related; boundary=" + boundary }, body
+    const sessionResponse = await driveRequest("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink", accessToken, {
+      method: "POST",
+      headers: { "content-type": "application/json; charset=UTF-8", "x-upload-content-type": mimeType, "x-upload-content-length": String(file.size) },
+      body: JSON.stringify(metadata)
+    })
+    const uploadLocation = sessionResponse.headers.get("location")
+    if (!uploadLocation) throw new Error("Google Drive tidak memberikan alamat upload resumable.")
+    const uploaded = await (await driveRequest(uploadLocation, accessToken, {
+      method: "PUT", headers: { "content-type": mimeType, "content-length": String(file.size) }, body: file
     })).json()
     return json({ success: true, file: { id: uploaded.id, name: uploaded.name, mimeType: uploaded.mimeType, size: Number(uploaded.size || file.size), webViewLink: uploaded.webViewLink || "" }, google_email: connections[0].google_email })
   } catch (error) {
