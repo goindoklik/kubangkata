@@ -59,7 +59,7 @@ export async function onRequestPost({ request, env }) {
     const uploadLocation = sessionResponse.headers.get("location")
     if (!uploadLocation) throw new Error("Google Drive tidak memberikan alamat upload resumable.")
     const uploaded = await (await driveRequest(uploadLocation, accessToken, {
-      method: "PUT", headers: { "content-type": mimeType, "content-length": String(file.size) }, body: file
+      method: "PUT", headers: { "content-type": mimeType }, body: file
     })).json()
     return json({ success: true, file: { id: uploaded.id, name: uploaded.name, mimeType: uploaded.mimeType, size: Number(uploaded.size || file.size), webViewLink: uploaded.webViewLink || "" }, google_email: connections[0].google_email })
   } catch (error) {
