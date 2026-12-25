@@ -17,6 +17,7 @@ export function matchLibraryVideos(scenes, videos) {
     if (best && best.score > 0) {
       used.add(best.video.id)
       matches[scene.id] = {
+        library_id: best.video.id,
         drive_file_id: best.video.drive_file_id,
         name: best.video.title,
         thumbnail_url: best.video.thumbnail_url || "",
