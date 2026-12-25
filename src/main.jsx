@@ -31,9 +31,10 @@ function buildStoryboard(quote, category = 'Renungan', duration = 25) {
   const sceneCount = Math.max(1, Math.ceil(Number(duration) / 10))
   const shotIndexes = Array.from({ length: sceneCount }, (_, i) => Math.round(i * 3 / Math.max(1, sceneCount - 1)))
   const activeSeeds = shotIndexes.map(index => sceneSeeds[index])
-  const clean = quote.trim().replace(/\s+/g, ' ')
-  const words = clean.split(' ')
-  const cut = Math.max(3, Math.ceil(words.length * 0.36))
+  const sourceLines = String(quote || '').trim().split(/\n+/).map(line => line.trim()).filter(Boolean)
+  const clean = sourceLines.join(' ')
+  const words = clean.split(/\s+/)
+  const cut = Math.max(1, Math.min(words.length - 1, Math.ceil(words.length * 0.36)))
   const hook = words.slice(0, cut).join(' ')
   const payoff = words.slice(cut).join(' ') || clean
   const themes = [
@@ -93,11 +94,17 @@ function buildStoryboard(quote, category = 'Renungan', duration = 25) {
   }
   const middle = words.slice(cut, Math.ceil(words.length * .68)).join(' ')
   const late = words.slice(Math.ceil(words.length * .68)).join(' ')
-  const textBeats = sceneCount === 2
-    ? [hook, payoff]
-    : sceneCount === 3
-      ? [hook, middle, late || payoff]
-      : [hook, middle, late, payoff]
+  let textBeats
+  if (sourceLines.length === 2 && sceneCount === 3) {
+    // Preserve the user's two-line structure; split the first line into a hook and a complete phrase.
+    const firstWords = sourceLines[0].split(/\s+/)
+    const firstCut = Math.max(1, Math.min(firstWords.length - 1, Math.ceil(firstWords.length * 0.36)))
+    textBeats = [firstWords.slice(0, firstCut).join(' '), firstWords.slice(firstCut).join(' '), sourceLines[1]]
+  } else if (sourceLines.length === sceneCount) {
+    textBeats = sourceLines
+  } else {
+    textBeats = sceneCount === 2 ? [hook, payoff] : sceneCount === 3 ? [hook, middle, late || payoff] : [hook, middle, late, payoff]
+  }
   return {
     hook: hook.endsWith('…') ? hook : hook + '…',
     closing: payoff,
