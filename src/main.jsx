@@ -20,7 +20,10 @@ const sceneSeeds = [
   { id: 's4', time: '17–25 dtk', label: 'PUNCHLINE', purpose: 'Tinggalkan kesan', shot: 'Visual penutup yang kuat, sederhana, dan mudah diingat; sisakan ruang untuk teks.', movement: 'Wide cinematic reveal lalu berhenti pada komposisi yang bisa di-loop.', },
 ]
 
-function buildStoryboard(quote, category = 'Renungan') {
+function buildStoryboard(quote, category = 'Renungan', duration = 25) {
+  const sceneCount = Number(duration) <= 25 ? 3 : 4
+  const activeSeeds = sceneSeeds.slice(0, sceneCount)
+  const shotIndexes = activeSeeds.map((_, i) => Math.round(i * 3 / Math.max(1, sceneCount - 1)))
   const clean = quote.trim().replace(/\s+/g, ' ')
   const words = clean.split(' ')
   const cut = Math.max(3, Math.ceil(words.length * 0.36))
@@ -81,12 +84,18 @@ function buildStoryboard(quote, category = 'Renungan') {
       'Tutup dengan satu gambar simbolis yang merangkum pesan "' + clean + '" dan meninggalkan kesan emosional.'
     ]
   }
-  const textBeats = [hook, words.slice(cut, Math.ceil(words.length * .68)).join(' '), words.slice(Math.ceil(words.length * .68)).join(' '), payoff]
+  const textBeats = sceneCount === 3
+    ? [hook, words.slice(cut, Math.ceil(words.length * .72)).join(' '), words.slice(Math.ceil(words.length * .72)).join(' ') || payoff]
+    : [hook, words.slice(cut, Math.ceil(words.length * .68)).join(' '), words.slice(Math.ceil(words.length * .68)).join(' '), payoff]
   return {
     hook: hook.endsWith('…') ? hook : hook + '…',
     closing: payoff,
-    scenes: sceneSeeds.map((seed, i) => ({
+    scenes: activeSeeds.map((seed, i) => {
+      const shotIndex = shotIndexes[i]
+      const beatSeconds = Number(duration) / sceneCount
+      return {
       ...seed,
+      time: String(Math.round(i * beatSeconds)).padStart(2,'0') + '–' + String(Math.round((i + 1) * beatSeconds)).padStart(2,'0') + ' dtk',
       screenText: (textBeats[i] || (i === 3 ? clean : '')).trim(),
       visual: theme.shots[i],
       prompt: 'Create a vertical 9:16 cinematic live-action background video for an Indonesian wisdom quote about ' + theme.name + '. Scene ' + (i + 1) + ' of 4. Visual action: ' + theme.shots[i] + ' Mood: ' + theme.moods[i] + '. The image must directly illustrate this part of the quote: "' + (textBeats[i] || clean) + '". Indonesian everyday-life atmosphere, believable details, natural behavior, premium film lighting, realistic textures, subtle film grain, shallow depth of field. ' + seed.movement + ' No text, no subtitles, no letters, no logos, no watermark. Keep visual continuity with the other scenes.',
@@ -250,7 +259,7 @@ function App() {
   }
   function generate() {
     if (!quote.trim()) return
-    const generated = buildStoryboard(quote, category)
+    const generated = buildStoryboard(quote, category, duration)
     setStory(generated)
     setTitle(quote.trim().split(/[.!?]/)[0].slice(0, 58) || 'Proyek Shorts Baru')
   }
@@ -329,10 +338,10 @@ function App() {
   }
   async function renderShort() {
     setRenderError('')
-    if (!story || story.scenes.length !== 4) return
+    if (!story?.scenes?.length) return
     const clips = story.scenes.map(scene => productionAssets.scenes?.[scene.id])
     if (clips.some(asset => !asset?.url) || !productionAssets.music?.url) {
-      return notify('Lengkapi 4 video adegan dan 1 musik terlebih dahulu.')
+      return notify('Lengkapi ' + story.scenes.length + ' video adegan dan 1 musik terlebih dahulu.')
     }
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
       return setRenderError('Browser ini belum mendukung perekaman video. Gunakan Google Chrome versi terbaru di komputer.')
@@ -352,7 +361,7 @@ function App() {
       // recording window and leave an audio-only file.
       const preparedVideos = []
       for (let i = 0; i < story.scenes.length; i++) {
-        setRenderProgress('Memuat video adegan ' + (i + 1) + ' dari 4…')
+        setRenderProgress('Memuat video adegan ' + (i + 1) + ' dari ' + story.scenes.length + '…')
         const video = document.createElement('video')
         video.crossOrigin = 'anonymous'
         video.muted = true
@@ -400,9 +409,9 @@ function App() {
       }, Math.max(1, Number(duration)) * 1000)
       renderStage = 'Memutar musik latar'
       await music.play()
-      const segmentSeconds = Number(duration) / 4
+      const segmentSeconds = Number(duration) / story.scenes.length
       for (let i = 0; i < story.scenes.length; i++) {
-        setRenderProgress('Menyusun adegan ' + (i + 1) + ' dari 4…')
+        setRenderProgress('Menyusun adegan ' + (i + 1) + ' dari ' + story.scenes.length + '…')
         renderStage = 'Memutar video adegan ' + (i + 1)
         const scene = story.scenes[i]
         const video = preparedVideos[i]
@@ -524,7 +533,7 @@ function App() {
             <div className="input-row"><div><label>Kategori</label><select value={category} onChange={e=>setCategory(e.target.value)}><option>Kehidupan</option><option>Kata Bijak</option><option>Renungan</option><option>Motivasi</option></select></div><div><label>Durasi target</label><select value={duration} onChange={e=>setDuration(Number(e.target.value))}><option value={20}>20 detik</option><option value={25}>25 detik</option><option value={30}>30 detik</option></select></div><button className="primary generate" onClick={generate} disabled={!quote.trim()}><WandSparkles size={17}/> Buat storyboard</button></div>
           </div>
           {story && <><div className="panel hook-panel"><div className="panel-head"><div className="step">02</div><div><h3>Hook & penutup</h3><p>Kalimat kunci untuk membuka dan mengunci cerita.</p></div></div><label>HOOK PEMBUKA</label><input value={story.hook} onChange={e=>setStory({...story,hook:e.target.value})}/><label>PUNCHLINE / PENUTUP</label><input value={story.closing} onChange={e=>setStory({...story,closing:e.target.value})}/></div>
-          <div className="panel scenes-panel"><div className="panel-head"><div className="step">03</div><div><h3>Storyboard sinematik</h3><p>Empat adegan dengan teks layar dan prompt visual.</p></div><span className="pill">9:16 VERTICAL</span></div>
+          <div className="panel scenes-panel"><div className="panel-head"><div className="step">03</div><div><h3>Storyboard sinematik</h3><p>{story.scenes.length} adegan untuk durasi {duration} detik.</p></div><span className="pill">9:16 VERTICAL</span></div>
             <div className="scene-list">{story.scenes.map((s,i)=><div className="scene" key={s.id}><div className="scene-top"><div className="scene-num">0{i+1}</div><div className="scene-meta"><b>{s.label}</b><span><Clock3 size={12}/> {s.time}</span></div><span className="scene-purpose">{s.purpose}</span></div><label>TEKS DI LAYAR</label><textarea className="scene-text" value={s.screenText} onChange={e=>updateScene(i,'screenText',e.target.value)}/><label>ARAHAN VISUAL / CERITA</label><textarea className="scene-text" value={s.visual} onChange={e=>updateScene(i,'visual',e.target.value)}/><label>PROMPT GOOGLE FLOW</label><textarea className="prompt-text" value={s.prompt} onChange={e=>updateScene(i,'prompt',e.target.value)}/><button className="copy-btn" onClick={()=>{navigator.clipboard.writeText(s.prompt);notify('Prompt adegan disalin.')}}><Copy size={13}/> Salin prompt adegan</button></div>)}</div>
           </div>
           <div className="panel assets-panel"><div className="panel-head"><div className="step">04</div><div><h3>Aset produksi</h3><p>Upload video latar per adegan dan musik untuk proyek ini.</p></div><Upload className="panel-icon"/></div>
@@ -539,14 +548,14 @@ function App() {
               {productionAssets.music && <div className="asset-file"><FileAudio size={14}/><span>{productionAssets.music.name}</span><button className="asset-remove" onClick={()=>removeProductionAsset('music')} title="Hapus musik"><Trash2 size={14}/></button></div>}
               <label className="upload-button"><Upload size={14}/>{uploadingAsset==='music'?'Mengunggah…':productionAssets.music?'Ganti musik':'Pilih musik'}<input type="file" accept="audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/aac,audio/ogg,.mp3,.m4a,.wav" disabled={!active || !!uploadingAsset} onChange={e=>{uploadProductionAsset(e.target.files?.[0],'music');e.target.value=''}} /></label>
             </div>
-            <p className="asset-footnote">Maksimal 100 MB per file. File disimpan secara privat di akun proyek ini. Render menyusun empat klip, menambahkan teks adegan, lalu menggabungkan musik menjadi MP4 vertikal.</p>
+            <p className="asset-footnote">Maksimal 100 MB per file. File disimpan secara privat di akun proyek ini. Render menyusun {story.scenes.length} klip sesuai durasi, menambahkan teks adegan, lalu menggabungkan musik menjadi MP4 vertikal.</p>
             <div className="render-box"><button className="primary render-button" onClick={renderShort} disabled={rendering || !active || story.scenes.some(scene=>!productionAssets.scenes?.[scene.id]?.url) || !productionAssets.music?.url}>{rendering?<LoaderCircle className="spin" size={17}/>:<Film size={17}/>} {rendering?'Sedang membuat MP4…':'Buat & Unduh MP4'}</button><small>MP4 1080 × 1920 · 30 FPS · H.264 + AAC · durasi {duration} detik</small>{renderProgress && <div className="render-progress">{renderProgress}</div>}{renderError && <div className="render-error">{renderError}</div>}</div>
           </div>
           <div className="panel music-panel"><div className="panel-head"><div className="step">05</div><div><h3>Arah musik</h3><p>Instruksi musik yang mengikuti emosi cerita.</p></div><AudioLines className="panel-icon"/></div><textarea className="prompt-text" value={story.musicPrompt} onChange={e=>setStory({...story,musicPrompt:e.target.value})}/><button className="copy-btn" onClick={()=>{navigator.clipboard.writeText(story.musicPrompt);notify('Arahan musik disalin.')}}><Copy size={13}/> Salin prompt musik</button></div>
           <div className="save-row"><button className="secondary" onClick={()=>downloadJSON(exportData)}><ArrowDownToLine size={16}/> Unduh storyboard JSON</button><button className="primary" onClick={saveProject} disabled={saving}>{saving?<LoaderCircle className="spin" size={16}/>:<Save size={16}/>} {active?'Simpan perubahan':'Simpan proyek'}</button></div>
           </>}
         </section>
-        <aside className="preview-column"><div className="preview-sticky"><div className="preview-title"><div><span className="eyebrow">LIVE OVERVIEW</span><h3>Alur video</h3></div><span className="pill">9:16</span></div><div className="phone-frame"><div className="phone-inner">{story ? <><div className="preview-tag">KUBANG KATA</div><div className="preview-copy" key={previewScene}><span className="preview-scene-label">ADEGAN 0{previewScene + 1} / 0{story.scenes.length}</span><b>{story.scenes[previewScene]?.screenText || " "}</b></div><div className="preview-footer"><span>{story.scenes[previewScene]?.label} · {duration}S</span><Aperture size={15}/></div></> : <div className="preview-empty"><Aperture size={30}/><span>PREVIEW STORY</span><small>Storyboard akan tampil di sini</small></div>}</div></div><div className="preview-stats"><div><span>FORMAT</span><b>9:16</b></div><div><span>DURASI</span><b>{duration} detik</b></div><div><span>ADEGAN</span><b>{story?.scenes.length || 4} beat</b></div></div><div className="workflow-note"><Sparkles size={16}/><p><b>Alur produksi</b><br/>Storyboard → Google Flow → ACE Music → Gabungkan klip → Shorts siap unggah.</p></div><p className="small muted">Tahap ini menghasilkan naskah dan prompt. Render video otomatis akan ditambahkan setelah koneksi layanan aset dan mesin render dikonfigurasi.</p></div></aside>
+        <aside className="preview-column"><div className="preview-sticky"><div className="preview-title"><div><span className="eyebrow">LIVE OVERVIEW</span><h3>Alur video</h3></div><span className="pill">9:16</span></div><div className="phone-frame"><div className="phone-inner">{story ? <><div className="preview-tag">KUBANG KATA</div><div className="preview-copy" key={previewScene}><span className="preview-scene-label">ADEGAN 0{previewScene + 1} / 0{story.scenes.length}</span><b>{story.scenes[previewScene]?.screenText || " "}</b></div><div className="preview-footer"><span>{story.scenes[previewScene]?.label} · {duration}S</span><Aperture size={15}/></div></> : <div className="preview-empty"><Aperture size={30}/><span>PREVIEW STORY</span><small>Storyboard akan tampil di sini</small></div>}</div></div><div className="preview-stats"><div><span>FORMAT</span><b>9:16</b></div><div><span>DURASI</span><b>{duration} detik</b></div><div><span>ADEGAN</span><b>{story?.scenes.length || 3} beat</b></div></div><div className="workflow-note"><Sparkles size={16}/><p><b>Alur produksi</b><br/>Storyboard → Google Flow → ACE Music → Gabungkan klip → Shorts siap unggah.</p></div><p className="small muted">Tahap ini menghasilkan naskah dan prompt. Render video otomatis akan ditambahkan setelah koneksi layanan aset dan mesin render dikonfigurasi.</p></div></aside>
       </div>}
       {toast && <div className="toast"><Check size={16}/>{toast}</div>}
     </main>
