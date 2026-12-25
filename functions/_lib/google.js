@@ -38,6 +38,17 @@ export async function encryptToken(token, hexKey) {
   const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(token))
   return { encrypted_refresh_token: toBase64(new Uint8Array(encrypted)), token_iv: toBase64(iv) }
 }
+
+function fromBase64(value) {
+  const binary = atob(value)
+  return Uint8Array.from(binary, char => char.charCodeAt(0))
+}
+export async function decryptToken(encrypted, ivBase64, hexKey) {
+  const key = await crypto.subtle.importKey("raw", hexToBytes(hexKey), "AES-GCM", false, ["decrypt"])
+  const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromBase64(ivBase64) }, key, fromBase64(encrypted))
+  return new TextDecoder().decode(clear)
+}
+
 export async function supabaseAdminFetch(env, path, options = {}) {
   const baseUrl = supabaseUrl(env)
   return fetch(baseUrl + "/rest/v1/" + path, {
