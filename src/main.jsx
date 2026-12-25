@@ -288,7 +288,7 @@ function App() {
       const data = await response.json()
       const matches = matchLibraryVideos(generated.scenes, data.videos || [])
       setLibraryVideos(data.videos || [])
-      setProductionAssets(current => ({ ...current, scenes: { ...current.scenes, ...matches } }))
+      setProductionAssets(current => ({ ...current, scenes: matches }))
       const usedIds = Object.values(matches).map(asset => asset.library_id).filter(Boolean)
       if (usedIds.length) await fetch('/api/library/use', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ ids: usedIds }) })
       const count = Object.keys(matches).length
