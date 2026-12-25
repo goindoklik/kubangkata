@@ -30,7 +30,8 @@ export async function onRequestPost({ request, env }) {
     if (!(file instanceof File) || !file.size) return json({ error: "File video tidak ditemukan." }, 400)
     if (!projectId) return json({ error: "ID proyek wajib ada." }, 400)
     if (file.size > 100 * 1024 * 1024) return json({ error: "Ukuran video maksimal 100 MB." }, 413)
-    if (!["video/mp4","video/webm"].includes(file.type)) return json({ error: "Hasil render harus MP4 atau WebM." }, 400)
+    const mimeType = file.type.startsWith("video/mp4") ? "video/mp4" : file.type.startsWith("video/webm") ? "video/webm" : ""
+    if (!mimeType) return json({ error: "Hasil render harus MP4 atau WebM." }, 400)
     const check = await supabaseAdminFetch(env, "short_projects?select=id&id=eq." + encodeURIComponent(projectId) + "&user_id=eq." + encodeURIComponent(user.id))
     if (!check.ok || !(await check.json()).length) return json({ error: "Proyek tidak ditemukan atau bukan milik akun ini." }, 404)
     const connectionResponse = await supabaseAdminFetch(env, "google_drive_connections?select=google_email,encrypted_refresh_token,token_iv&id=eq.primary")
@@ -51,7 +52,7 @@ export async function onRequestPost({ request, env }) {
     const ext = file.type === "video/webm" ? "webm" : "mp4"
     const fileName = safeTitle + "-" + new Date().toISOString().replace(/[:.]/g, "-") + "." + ext
     const boundary = "kkstudio_" + crypto.randomUUID().replace(/-/g, "")
-    const metadata = { name: fileName, mimeType: file.type, parents: [outputId] }
+    const metadata = { name: fileName, mimeType, parents: [outputId] }
     const body = new Blob([
       "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) + "\r\n",
       "--" + boundary + "\r\nContent-Type: " + file.type + "\r\n\r\n",
