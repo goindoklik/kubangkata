@@ -381,11 +381,18 @@ function App() {
         video.preload = 'auto'
         video.src = clips[i].url
         await new Promise((resolve, reject) => {
-          video.onloadeddata = resolve
-          video.onerror = () => reject(new Error('Video adegan ' + (i + 1) + ' gagal dibaca. Pastikan file dapat diputar.'))
+          let hasMetadata = false
+          let hasFrame = false
+          const finish = () => { if (hasMetadata && hasFrame) resolve() }
+          const onMetadata = () => { hasMetadata = true; finish() }
+          const onFrame = () => { hasFrame = true; finish() }
+          const onError = () => reject(new Error('Video adegan ' + (i + 1) + ' gagal dibaca. Pastikan file dapat diputar dan memiliki metadata video.'))
+          video.addEventListener('loadedmetadata', onMetadata, { once: true })
+          video.addEventListener('loadeddata', onFrame, { once: true })
+          video.addEventListener('error', onError, { once: true })
           video.load()
         })
-        if (!video.videoWidth || !video.videoHeight) throw new Error('Video adegan ' + (i + 1) + ' tidak memiliki frame video yang dapat dibaca.')
+        if (!Number.isFinite(video.duration) || !video.videoWidth || !video.videoHeight) throw new Error('Metadata video adegan ' + (i + 1) + ' tidak lengkap atau tidak dapat dibaca.')
         preparedVideos.push(video)
       }
       const videoStream = canvas.captureStream(30)
@@ -427,7 +434,16 @@ function App() {
         renderStage = 'Memutar video adegan ' + (i + 1)
         const scene = story.scenes[i]
         const video = preparedVideos[i]
-        video.currentTime = 0
+        if (!video || video.readyState < HTMLMediaElement.HAVE_METADATA) throw new Error('Metadata video adegan ' + (i + 1) + ' belum siap.')
+        if (video.currentTime !== 0) {
+          await new Promise((resolve, reject) => {
+            const onSeeked = () => resolve()
+            const onError = () => reject(new Error('Gagal mengatur posisi awal video adegan ' + (i + 1) + '.'))
+            video.addEventListener('seeked', onSeeked, { once: true })
+            video.addEventListener('error', onError, { once: true })
+            video.currentTime = 0
+          })
+        }
         const start = performance.now()
         await video.play()
         await new Promise((resolve, reject) => {
