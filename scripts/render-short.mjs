@@ -97,7 +97,7 @@ try {
 
   const rootId = await findOrCreateFolder("Kubang Kata Studio", null, driveToken)
   const outputFolderId = await findOrCreateFolder("Hasil MP4", rootId, driveToken)
-  const safeTitle = String(project.title || "Kubang Kata Short").replace(/[^a-z0-9\\-_ ]/gi, "").trim().replace(/\s+/g, "-").slice(0, 80) || "kubang-kata-short"
+  const safeTitle = String(project.title || "Kubang Kata Short").replace(/[^a-z0-9_-]+/gi, "").trim().replace(/\s+/g, "-").slice(0, 80) || "kubang-kata-short"
   const fileName = safeTitle + "-" + new Date().toISOString().replace(/[:.]/g, "-") + ".mp4"
   const bytes = await readFile(output)
   const session = await driveFetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink", driveToken, {
