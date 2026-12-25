@@ -13,4 +13,5 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: node --check scripts/render-short.mjs
       - run: npm run build
