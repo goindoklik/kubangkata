@@ -1,6 +1,6 @@
 const STOP = new Set(["yang","dan","atau","dengan","untuk","dari","dalam","pada","karena","tidak","bukan","satu","ini","itu","the","and","with","from","this","that","scene","video","visual","tampilkan","perlihatkan"])
 function words(value) {
-  return String(value || "").toLowerCase().replace(/[^a-z0-9\\s]/g, " ").split(/\\s+/).filter(word => word.length > 3 && !STOP.has(word))
+  return String(value || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(word => word.length > 3 && !STOP.has(word))
 }
 export function matchLibraryVideos(scenes, videos) {
   const used = new Set()
