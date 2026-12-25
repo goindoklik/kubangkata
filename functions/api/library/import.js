@@ -12,6 +12,11 @@ export async function onRequestPost({ request, env }) {
     const sourceUrl = String(item.source_url || "")
     const fileUrl = String(item.video_file_url || "")
     if (!sourceVideoId || !/^https:\/\/www\.pexels\.com\/video\//.test(sourceUrl)) return json({ error: "Sumber video Pexels tidak valid." }, 400)
+    const existingResponse = await supabaseAdminFetch(env, "video_library?select=id,drive_file_id&id=not.is.null&source_video_id=eq." + encodeURIComponent(sourceVideoId))
+    if (existingResponse.ok) {
+      const existingRows = await existingResponse.json()
+      if (existingRows.length) return json({ video_id: existingRows[0].id, already_saved: true })
+    }
     let parsed
     try { parsed = new URL(fileUrl) } catch { return json({ error: "URL file video tidak valid." }, 400) }
     if (parsed.protocol !== "https:" || !["videos.pexels.com", "images.pexels.com"].includes(parsed.hostname)) return json({ error: "Host video bukan CDN Pexels." }, 400)
