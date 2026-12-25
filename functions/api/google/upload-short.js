@@ -55,7 +55,7 @@ export async function onRequestPost({ request, env }) {
     const metadata = { name: fileName, mimeType, parents: [outputId] }
     const body = new Blob([
       "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) + "\r\n",
-      "--" + boundary + "\r\nContent-Type: " + file.type + "\r\n\r\n",
+      "--" + boundary + "\r\nContent-Type: " + mimeType + "\r\n\r\n",
       file,
       "\r\n--" + boundary + "--"
     ])
