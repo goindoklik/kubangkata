@@ -3,7 +3,7 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 function supabaseUrl(env) {
   const value = env.SUPABASE_URL || env.VITE_SUPABASE_URL
   if (!value) throw new Error("SUPABASE_URL belum tersedia pada environment Cloudflare Pages Functions. Atur SUPABASE_URL di Settings > Variables and Secrets untuk Production.")
-  return value.replace(/\\/$/, "")
+  return value.replace(/\/$/, "")
 }
 function supabaseAnonKey(env) {
   return env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY
