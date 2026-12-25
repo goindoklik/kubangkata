@@ -445,7 +445,7 @@ function App() {
       for (const video of data.videos.slice(0, 3)) {
         const importedResponse = await fetch('/api/library/import', {
           method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' },
-          body: JSON.stringify({ ...video, category: libraryCategory, tags: [...new Set([...libraryTags.split(',').map(x=>x.trim()).filter(Boolean), ...libraryQuery.toLowerCase().split(/\\s+/)])] })
+          body: JSON.stringify({ ...video, category: libraryCategory, tags: [...new Set([...libraryTags.split(',').map(x=>x.trim()).filter(Boolean), ...libraryQuery.toLowerCase().split(/\s+/)])] })
         })
         const importedData = await importedResponse.json()
         if (importedResponse.ok) imported++
