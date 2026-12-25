@@ -9,6 +9,12 @@ import {
 } from 'lucide-react'
 import './style.css'
 
+const FLOW_MODEL_SUFFIX = 'Model: Omni 1.2 Flash. Resolusi: 360p.'
+const ensureFlowModel = prompt => {
+  const clean = String(prompt || '').replace(/\s*Model:\s*Omni\s*1\.2\s*Flash\.?\s*Resolusi:\s*360p\.?/ig, '').trim()
+  return clean ? clean + ' ' + FLOW_MODEL_SUFFIX : FLOW_MODEL_SUFFIX
+}
+
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
 const supabase = SUPABASE_URL && SUPABASE_KEY ? createClient(SUPABASE_URL, SUPABASE_KEY) : null
@@ -103,7 +109,7 @@ function buildStoryboard(quote, category = 'Renungan', duration = 25) {
       time: String(Math.round(i * beatSeconds)).padStart(2,'0') + '–' + String(Math.round((i + 1) * beatSeconds)).padStart(2,'0') + ' dtk',
       screenText: (textBeats[i] || (i === 3 ? clean : '')).trim(),
       visual: theme.shots[shotIndex],
-      prompt: 'Create a vertical 9:16 cinematic live-action background video for an Indonesian wisdom quote about ' + theme.name + '. Scene ' + (i + 1) + ' of ' + sceneCount + '. Visual action: ' + theme.shots[shotIndex] + ' Mood: ' + theme.moods[shotIndex] + '. The image must directly illustrate this part of the quote: "' + (textBeats[i] || clean) + '". Indonesian everyday-life atmosphere, believable details, natural behavior, premium film lighting, realistic textures, subtle film grain, shallow depth of field. ' + seed.movement + ' No text, no subtitles, no letters, no logos, no watermark. Keep visual continuity with the other scenes.',
+      prompt: 'Create a vertical 9:16 cinematic live-action background video for an Indonesian wisdom quote about ' + theme.name + '. Scene ' + (i + 1) + ' of ' + sceneCount + '. Visual action: ' + theme.shots[shotIndex] + ' Mood: ' + theme.moods[shotIndex] + '. The image must directly illustrate this part of the quote: "' + (textBeats[i] || clean) + '". Indonesian everyday-life atmosphere, believable details, natural behavior, premium film lighting, realistic textures, subtle film grain, shallow depth of field. ' + seed.movement + ' No text, no subtitles, no letters, no logos, no watermark. Keep visual continuity with the other scenes. ' + FLOW_MODEL_SUFFIX,
       }
     }),
     musicPrompt: 'Original instrumental background for an Indonesian wisdom quote about: ' + clean + '. Mood: ' + theme.moods[1] + '. Build a subtle emotional rise from restrained piano or warm ambient texture into a memorable but understated climax near the final line. No vocals, no lyrics, no recognizable melody, clean mix, 25 seconds, seamless gentle ending.',
@@ -275,7 +281,7 @@ function App() {
   async function saveProject() {
     if (!session?.user || !story) return
     setSaving(true)
-    const payload = { user_id: session.user.id, title, quote, category, duration_seconds: duration, hook: story.hook, closing: story.closing, scenes: story.scenes, music_prompt: story.musicPrompt, production_assets: { scenes: Object.fromEntries(Object.entries(productionAssets.scenes || {}).map(([k,v])=>[k,{path:v.path,name:v.name}])), music: productionAssets.music ? {path:productionAssets.music.path,name:productionAssets.music.name} : null }, status: 'draft', updated_at: new Date().toISOString() }
+    const payload = { user_id: session.user.id, title, quote, category, duration_seconds: duration, hook: story.hook, closing: story.closing, scenes: story.scenes.map(scene => ({ ...scene, prompt: ensureFlowModel(scene.prompt) })), music_prompt: story.musicPrompt, production_assets: { scenes: Object.fromEntries(Object.entries(productionAssets.scenes || {}).map(([k,v])=>[k,{path:v.path,name:v.name}])), music: productionAssets.music ? {path:productionAssets.music.path,name:productionAssets.music.name} : null }, status: 'draft', updated_at: new Date().toISOString() }
     const result = active
       ? await supabase.from('short_projects').update(payload).eq('id', active).select().single()
       : await supabase.from('short_projects').insert(payload).select().single()
@@ -285,7 +291,7 @@ function App() {
   }
   async function openProject(p) {
     setActive(p.id); setQuote(p.quote); setCategory(p.category); setDuration(p.duration_seconds); setTitle(p.title)
-    setStory({ hook: p.hook, closing: p.closing, scenes: p.scenes, musicPrompt: p.music_prompt, category: p.category })
+    setStory({ hook: p.hook, closing: p.closing, scenes: (p.scenes || []).map(scene => ({ ...scene, prompt: ensureFlowModel(scene.prompt) })), musicPrompt: p.music_prompt, category: p.category })
     const saved = p.production_assets || { scenes: {}, music: null }
     const hydrated = { scenes: {}, music: null }
     for (const [key, asset] of Object.entries(saved.scenes || {})) {
