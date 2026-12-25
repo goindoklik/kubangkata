@@ -51,6 +51,7 @@ export async function onRequestPost({ request, env }) {
     const safeTitle = title.replace(/[^a-z0-9\-_ ]/gi, "").trim().replace(/\s+/g, "-").slice(0, 90) || "kubang-kata-short"
     const ext = mimeType === "video/webm" ? "webm" : "mp4"
     const fileName = safeTitle + "-" + new Date().toISOString().replace(/[:.]/g, "-") + "." + ext
+    const metadata = { name: fileName, mimeType, parents: [outputId] }
     const sessionResponse = await driveRequest("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink", accessToken, {
       method: "POST",
       headers: { "content-type": "application/json; charset=UTF-8", "x-upload-content-type": mimeType, "x-upload-content-length": String(file.size) },
