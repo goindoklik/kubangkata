@@ -63,7 +63,9 @@ try {
   const inputFiles = []
   for (let i = 0; i < scenes.length; i++) {
     await callback("running", 12 + Math.round((i / scenes.length) * 18), "Mengunduh video adegan " + (i + 1) + " dari " + scenes.length + "…")
-    const response = await fetch(scenes[i].url)
+    const response = scenes[i].drive_file_id
+      ? await driveFetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(scenes[i].drive_file_id) + "?alt=media", driveToken)
+      : await fetch(scenes[i].url)
     if (!response.ok) throw new Error("Gagal mengunduh video adegan " + (i + 1) + ".")
     const file = path.join(temp, "scene-" + (i + 1) + ".mp4")
     await writeFile(file, new Uint8Array(await response.arrayBuffer()))
