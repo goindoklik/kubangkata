@@ -357,10 +357,20 @@ function App() {
   }
   async function renderShort() {
     setRenderError('')
-    setRenderProgress('Mengirim pekerjaan render ke GitHub Actions…')
+    setRenderProgress('Menyimpan storyboard terbaru dari LIVE OVERVIEW…')
     if (!active || !story?.scenes?.length) return
     setRendering(true)
     try {
+      // LIVE OVERVIEW is the source of truth: persist the exact scene text and order
+      // currently shown in the editor before the server runner reads its manifest.
+      const { error: syncError } = await supabase.from('short_projects').update({
+        title, quote, category, duration_seconds: duration,
+        hook: story.hook, closing: story.closing,
+        scenes: story.scenes.map(scene => ({ ...scene, prompt: ensureFlowModel(scene.prompt) })),
+        music_prompt: story.musicPrompt,
+        updated_at: new Date().toISOString()
+      }).eq('id', active)
+      if (syncError) throw new Error('Gagal menyamakan LIVE OVERVIEW dengan data render: ' + syncError.message)
       const response = await fetch('/api/render/start', {
         method: 'POST',
         headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' },
