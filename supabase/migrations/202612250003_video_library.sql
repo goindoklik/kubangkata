@@ -29,3 +29,4 @@ create index if not exists video_library_tags_idx on public.video_library using 
 alter table public.video_library enable row level security;
 revoke all on public.video_library from anon, authenticated;
 grant select, insert, update, delete on public.video_library to service_role;
+create unique index if not exists video_library_source_video_unique on public.video_library (source, source_video_id) where source_video_id is not null;
