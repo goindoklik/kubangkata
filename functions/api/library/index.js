@@ -11,7 +11,7 @@ export async function onRequestGet({ request, env }) {
     const url = new URL(request.url)
     const q = (url.searchParams.get("q") || "").trim().slice(0, 120)
     const category = (url.searchParams.get("category") || "").trim()
-    const params = new URLSearchParams({ select: "*", order: "created_at.desc", limit: "200" })
+    const params = new URLSearchParams({ select: "*", order: "created_at.desc", limit: "1000" })
     if (category) params.set("category", "eq." + category)
     if (q) params.set("or", "(title.ilike.*" + q.replace(/[,*()]/g, " ") + "*,description.ilike.*" + q.replace(/[,*()]/g, " ") + "*)")
     const response = await supabaseAdminFetch(env, "video_library?" + params.toString())
