@@ -439,7 +439,20 @@ function App() {
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Pencarian video gagal.')
       setLibraryResults(data.videos || [])
-      if (!data.videos?.length) notify('Tidak ditemukan video vertikal yang cocok.')
+      if (!data.videos?.length) { notify('Tidak ditemukan video vertikal yang cocok.'); return }
+      // Automatically add three suitable vertical clips per search, enough for a typical three-scene Short.
+      let imported = 0
+      for (const video of data.videos.slice(0, 3)) {
+        const importedResponse = await fetch('/api/library/import', {
+          method: 'POST', headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' },
+          body: JSON.stringify({ ...video, category: libraryCategory, tags: [...new Set([...libraryTags.split(',').map(x=>x.trim()).filter(Boolean), ...libraryQuery.toLowerCase().split(/\\s+/)])] })
+        })
+        const importedData = await importedResponse.json()
+        if (importedResponse.ok) imported++
+        else if (importedData.error) notify(importedData.error)
+      }
+      await loadLibrary()
+      if (imported) notify(imported + ' video baru otomatis masuk Koleksi Video.')
     } catch (error) { notify(error.message) }
     finally { setLibraryBusy(false) }
   }
@@ -509,8 +522,8 @@ function App() {
         </div><p className="small muted">Format MP4, WebM, MOV · maksimal 100 MB per video.</p></div>
         <div className="panel library-tools"><h3>Cari video tambahan otomatis</h3><div className="library-search">
           <input value={libraryQuery} onChange={e=>setLibraryQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&searchLibrarySource()} placeholder="Contoh: jalan sepi saat matahari terbit"/>
-          <button className="primary" onClick={searchLibrarySource} disabled={libraryBusy || !libraryQuery.trim()}>{libraryBusy?<LoaderCircle className="spin" size={16}/>:<Search size={16}/>} Cari di Pexels</button>
-        </div><p className="small muted">Pilih hasil pencarian untuk langsung diunduh ke Google Drive dan disimpan dalam koleksi. <a href="https://www.pexels.com" target="_blank" rel="noreferrer">Video disediakan oleh Pexels</a>.</p>
+          <button className="primary" onClick={searchLibrarySource} disabled={libraryBusy || !libraryQuery.trim()}>{libraryBusy?<LoaderCircle className="spin" size={16}/>:<Search size={16}/>} Cari & masukkan otomatis</button>
+        </div><p className="small muted">Setiap pencarian otomatis memasukkan hingga 3 video vertikal terbaik ke Google Drive dan koleksi. <a href="https://www.pexels.com" target="_blank" rel="noreferrer">Video disediakan oleh Pexels</a>.</p>
         {libraryResults.length>0 && <div className="library-grid">{libraryResults.map(video=><article className="library-card" key={video.source_video_id}><img src={video.thumbnail_url} alt="Pratinjau video"/><div><b>{video.title}</b><small>{video.duration_seconds || 0} detik · {video.width}×{video.height}</small><small>Oleh {video.source_author}</small><button className="secondary" disabled={libraryBusy} onClick={()=>importLibraryVideo(video)}>Masukkan ke koleksi</button></div></article>)}</div>}
         </div>
         <div className="section-head"><div><h3>Video tersimpan</h3><p className="muted">Koleksi pribadi dan video yang diimpor dari Pexels.</p></div><button className="secondary" onClick={loadLibrary} disabled={libraryBusy}><ArrowRight size={14}/> Muat ulang</button></div>
